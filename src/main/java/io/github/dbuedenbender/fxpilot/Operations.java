@@ -67,11 +67,15 @@ final class Operations {
         // text and selection
         write("textAction", p -> action(p, n -> SelectionOps.textAction(n, p.get("action"), p.get("value"),
                 intVal(p, "start", 0), intVal(p, "end", -1))));
-        write("selectRows", p -> action(p, n -> SelectionOps.selectRows(n, p.get("indices"))));
+        write("selectRows", p -> {
+            boolean force = Params.bool(p, "force");
+            return action(p, n -> SelectionOps.selectRows(n, p.get("indices"), force));
+        });
         write("selectAll", p -> action(p, SelectionOps::selectAll));
         write("clearSelection", p -> action(p, SelectionOps::clearSelection));
         // tables and trees
         read("tableCell", TableOps::tableCell);
+        read("tableRows", TableOps::tableRows);
         write("tableEdit", p -> action(p, n -> TableOps.tableEdit(n, p)));
         write("tableCellSet", p -> action(p, n -> TableOps.tableCellSet(n, p)));
         write("tableSort", p -> action(p, n -> TableOps.tableSort(n, p)));

@@ -47,12 +47,93 @@ final class Actions {
                 false, false, false, false, down, false, false, true, false, true, null);
     }
 
+    /**
+     * How a text action ends. Many forms write a value only on ENTER (onAction, a TextFormatter's commit) or when
+     * the field loses focus (a listener on {@code focused}); without a commit the value stays in the field only.
+     */
+    enum Commit {
+        /** Leave the field as it is (default). */
+        NONE,
+        /** ENTER on the field: fires onAction and commits a TextFormatter (also with {@code commit=true}). */
+        ENTER,
+        /** TAB on the field: the scene moves the focus to the next control, as a user would. */
+        TAB,
+        /** Commit a TextFormatter and move the focus away from the field without choosing a target. */
+        FOCUS;
+
+        static Commit parse(String raw) {
+            if (raw == null || raw.isBlank() || "false".equalsIgnoreCase(raw.trim())) {
+                return NONE;
+            }
+            switch (raw.trim().toLowerCase(Locale.ROOT)) {
+                case "true":
+                case "enter":
+                    return ENTER;
+                case "tab":
+                    return TAB;
+                case "focus":
+                    return FOCUS;
+                case "none":
+                    return NONE;
+                default:
+                    throw new FxPilotException(400, Codes.INVALID_VALUE,
+                            "commit must be true, false, enter, tab or focus, not '" + raw + "'");
+            }
+        }
+    }
+
     static void setText(Node node, String text) {
+        setText(node, text, Commit.NONE, false);
+    }
+
+    /**
+     * Replaces the text and optionally commits it. {@code typed} clears the field and types the text key by key
+     * instead, for handlers that react to key events only.
+     */
+    static void setText(Node node, String text, Commit commit, boolean typed) {
         TextInputControl t = textInput(node);
+        if (typed) {
+            t.requestFocus();
+            t.clear();
+            type(node, text, commit);
+            return;
+        }
         t.requestFocus();
         t.setText(text);
         t.positionCaret(text.length());
         Event.fireEvent(t, key(KeyEvent.KEY_RELEASED, KeyCode.END, ""));
+        commit(t, commit);
+    }
+
+    static void commit(TextInputControl t, Commit commit) {
+        switch (commit) {
+            case ENTER:
+                pressOn(t, KeyCode.ENTER);
+                break;
+            case TAB:
+                // the scene's traversal handler moves the focus on an unconsumed TAB press
+                pressOn(t, KeyCode.TAB);
+                break;
+            case FOCUS:
+                t.commitValue();
+                if (t.isFocused() && t.getScene() != null) {
+                    Node root = t.getScene().getRoot();
+                    root.requestFocus();
+                    if (t.isFocused()) {
+                        // the root refused the focus (e.g. disabled); a TAB still moves it on
+                        pressOn(t, KeyCode.TAB);
+                    }
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    private static void pressOn(Node target, KeyCode code) {
+        DenyList.checkKey(target, code, false, false, false, false);
+        Event.fireEvent(target, key(KeyEvent.KEY_PRESSED, code, ""));
+        Event.fireEvent(target, key(KeyEvent.KEY_RELEASED, code, ""));
     }
 
     /** Like {@link Params#finite} but with the INVALID_VALUE code that set_value has always reported. */
@@ -73,6 +154,10 @@ final class Actions {
     static final int MAX_TYPED = 10_000;
 
     static void type(Node node, String text) {
+        type(node, text, Commit.NONE);
+    }
+
+    static void type(Node node, String text, Commit commit) {
         if (text.length() > MAX_TYPED) {
             throw new FxPilotException(400, Codes.INVALID_VALUE, "text for type is longer than " + MAX_TYPED
                     + " characters; use setText");
@@ -93,6 +178,7 @@ final class Actions {
                     false, false, false, false));
             Event.fireEvent(t, key(KeyEvent.KEY_RELEASED, code, ""));
         }
+        commit(t, commit);
     }
 
     private static KeyEvent key(javafx.event.EventType<KeyEvent> type, KeyCode code, String text) {
@@ -106,7 +192,7 @@ final class Actions {
         if (node instanceof ComboBoxBase && ((ComboBoxBase<?>) node).isEditable() && node instanceof ComboBox) {
             return ((ComboBox<?>) node).getEditor();
         }
-        throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, node.getClass().getSimpleName() + " is not a text input");
+        throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, Selectors.typeName(node) + " is not a text input");
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -154,7 +240,7 @@ final class Actions {
             }
             throw new FxPilotException(404, Codes.TAB_NOT_FOUND, "Tab not found");
         } else {
-            throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, node.getClass().getSimpleName() + " does not support select");
+            throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, Selectors.typeName(node) + " does not support select");
         }
     }
 
@@ -163,20 +249,20 @@ final class Actions {
         if (index != null && !index.isBlank()) {
             row = Integer.parseInt(index.trim());
         } else if (value != null) {
-            for (int i = 0; i < table.getItems().size(); i++) {
+            for (int i = 0; i < NodeInfo.size(table.getItems()); i++) {
                 if (NodeInfo.rowText(table, i).equals(value)) {
                     row = i;
                     break;
                 }
             }
-            for (int i = 0; row < 0 && i < table.getItems().size(); i++) {
+            for (int i = 0; row < 0 && i < NodeInfo.size(table.getItems()); i++) {
                 if (NodeInfo.rowText(table, i).contains(value)) {
                     row = i;
                 }
             }
         }
-        if (row < 0 || row >= table.getItems().size()) {
-            throw new FxPilotException(404, Codes.ROW_NOT_FOUND, "Row not found (" + table.getItems().size()
+        if (row < 0 || row >= NodeInfo.size(table.getItems())) {
+            throw new FxPilotException(404, Codes.ROW_NOT_FOUND, "Row not found (" + NodeInfo.size(table.getItems())
                     + " rows). Pass index or the pipe-separated row text, see fx_get_node.");
         }
         table.getSelectionModel().select(row);
@@ -273,7 +359,7 @@ final class Actions {
     }
 
     private static boolean itemHasCellValue(TreeTableView<?> table, TreeItem<?> item, String value) {
-        for (TreeTableColumn<?, ?> c : table.getColumns()) {
+        for (TreeTableColumn<?, ?> c : NodeInfo.leafColumns(table.getColumns())) {
             Object cell = NodeInfo.treeTableCellValue(c, table, item);
             if (cell != null && String.valueOf(cell).equals(value)) {
                 return true;
@@ -290,14 +376,14 @@ final class Actions {
 
     /** Expands or collapses an item of a TreeView/TreeTableView, addressed by value or visible row index. */
     static Map<String, Object> setExpanded(Node node, String value, String index, boolean expanded) {
-        DenyList.checkDenied(node.getClass().getSimpleName(), node);
+        DenyList.checkDenied(Selectors.typeName(node), node);
         TreeItem<?> item;
         if (node instanceof TreeView) {
             item = resolveTreeItem((TreeView<?>) node, value, index);
         } else if (node instanceof TreeTableView) {
             item = resolveTreeTableItem((TreeTableView<?>) node, value, index);
         } else {
-            throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, node.getClass().getSimpleName() + " is not a TreeView/TreeTableView");
+            throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, Selectors.typeName(node) + " is not a TreeView/TreeTableView");
         }
         if (item == null) {
             throw new FxPilotException(404, Codes.TREE_ITEM_NOT_FOUND, "Tree item not found. Pass value or a visible row index, see fx_get_node.");
@@ -350,6 +436,9 @@ final class Actions {
     }
 
     static Object pick(List<?> items, String value, String index) {
+        if (items == null) {
+            return null;
+        }
         if (index != null && !index.isBlank()) {
             int i = Integer.parseInt(index.trim());
             return i >= 0 && i < items.size() ? items.get(i) : null;
@@ -382,7 +471,35 @@ final class Actions {
                 ((ButtonBase) node).fire();
             }
         } else {
-            throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, node.getClass().getSimpleName() + " is not a CheckBox/Toggle");
+            javafx.beans.property.BooleanProperty selected = selectedProperty(node);
+            if (selected == null) {
+                throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, Selectors.typeName(node)
+                        + " is not a CheckBox/Toggle and has no public selectedProperty()");
+            }
+            if (selected.get() != checked) {
+                selected.set(checked);
+            }
+        }
+    }
+
+    /**
+     * The writable {@code selectedProperty()} of a control that is neither a CheckBox nor a Toggle, such as the
+     * ToggleSwitch of ControlsFX, or null. Only public methods of public classes count, so nothing is opened up.
+     */
+    static javafx.beans.property.BooleanProperty selectedProperty(Node node) {
+        if (node instanceof Toggle || node instanceof CheckBox) {
+            return null;
+        }
+        try {
+            java.lang.reflect.Method m = node.getClass().getMethod("selectedProperty");
+            if (!java.lang.reflect.Modifier.isPublic(m.getDeclaringClass().getModifiers())
+                    || !javafx.beans.property.BooleanProperty.class.isAssignableFrom(m.getReturnType())) {
+                return null;
+            }
+            javafx.beans.property.BooleanProperty p = (javafx.beans.property.BooleanProperty) m.invoke(node);
+            return p == null || p.isBound() ? null : p;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
         }
     }
 
@@ -442,7 +559,7 @@ final class Actions {
                 return;
             }
         }
-        throw new FxPilotException(400, Codes.NOT_SCROLLABLE, node.getClass().getSimpleName()
+        throw new FxPilotException(400, Codes.NOT_SCROLLABLE, Selectors.typeName(node)
                 + " has no vertical scroll bar (not skinned yet, or not scrollable)");
     }
 
@@ -484,7 +601,7 @@ final class Actions {
                 javafx.scene.control.ColorPicker picker = (javafx.scene.control.ColorPicker) node;
                 picker.setValue(Color.web(v)); // fires onAction itself when the value changes
             } else {
-                throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, node.getClass().getSimpleName()
+                throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, Selectors.typeName(node)
                         + " does not support set_value (Slider, Spinner, DatePicker, ColorPicker)");
             }
         } catch (NumberFormatException e) {
@@ -507,7 +624,7 @@ final class Actions {
         Node target = selector == null || selector.isBlank() ? Selectors.findFirst(MenuBar.class) : Selectors.find(selector, within, nth);
         DenyList.checkDenied(selector == null ? "MenuBar" : selector, target);
         if (!(target instanceof MenuBar)) {
-            throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, target.getClass().getSimpleName() + " is not a MenuBar");
+            throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, Selectors.typeName(target) + " is not a MenuBar");
         }
         MenuBar bar = (MenuBar) target;
         Menu menu = null;

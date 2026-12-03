@@ -1,0 +1,22 @@
+{
+  "fxpilot": "1.2.0",
+  "planVersion": 1,
+  "name": "controlsfx-textfields",
+  "steps": [
+    {"tool": "fx_set_text", "args": {"selector": ".search-box", "text": "TextFields"}},
+    {"tool": "fx_select", "args": {"selector": "TreeView", "index": 2}},
+    {"tool": "fx_select", "args": {"selector": "TabPane", "value": "Sample"}},
+    {"tool": "fx_wait_for", "args": {"selector": ".clearable-field", "visible": true, "timeoutMs": 10000}},
+    {"tool": "fx_set_text", "args": {"selector": ".clearable-field", "text": "hello"}},
+    {"tool": "fx_assert", "args": {"selector": ".clearable-field", "text": "hello"}},
+    {"tool": "fx_click", "args": {"selector": ".clear-button", "within": ".clearable-field", "mode": "mouse"}},
+    {"tool": "fx_assert", "args": {"selector": ".clearable-field", "text": ""}},
+    {"tool": "fx_set_text", "args": {"selector": ".clearable-field", "nth": "1", "text": "${password}"}},
+    {"tool": "fx_click", "args": {"selector": ".clear-button", "nth": "1", "mode": "mouse"}},
+    {"tool": "fx_click", "args": {"selector": "text=Toggle Editable"}},
+    {"tool": "fx_assert", "args": {"selector": ".clearable-field", "property": "editable", "propertyValue": "false"}},
+    {"tool": "fx_click", "args": {"selector": "text=Toggle Editable"}},
+    {"tool": "fx_assert", "args": {"selector": ".clearable-field", "property": "editable", "propertyValue": "true"}},
+    {"tool": "fx_set_text", "args": {"selector": ".search-box", "text": ""}}
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "fxpilot": "1.2.0",
+  "planVersion": 1,
+  "name": "controlsfx-list-selection",
+  "steps": [
+    {"tool": "fx_set_text", "args": {"selector": ".search-box", "text": "List Selection"}},
+    {"tool": "fx_click", "args": {"selector": "text=List Selection View", "within": "TreeView"}},
+    {"tool": "fx_select", "args": {"selector": "TabPane", "value": "Sample"}},
+    {"tool": "fx_wait_for", "args": {"selector": "source-list-view", "visible": true, "timeoutMs": 10000}},
+    {"tool": "fx_assert", "args": {"selector": "source-list-view", "rowCount": 5}},
+    {"tool": "fx_select", "args": {"selector": "source-list-view", "value": "Dirk"}},
+    {"tool": "fx_click", "args": {"selector": ".move-to-target-button"}},
+    {"tool": "fx_assert", "args": {"selector": "target-list-view", "rowCount": 1}},
+    {"tool": "fx_assert", "args": {"selector": "text=Dirk", "within": "target-list-view"}},
+    {"tool": "fx_click", "args": {"selector": ".move-to-target-all-button"}},
+    {"tool": "fx_assert", "args": {"selector": "target-list-view", "rowCount": 5}},
+    {"tool": "fx_assert", "args": {"selector": ".move-to-target-all-button", "enabled": false}},
+    {"tool": "fx_click", "args": {"selector": ".move-to-source-all-button"}},
+    {"tool": "fx_assert", "args": {"selector": "source-list-view", "rowCount": 5}},
+    {"tool": "fx_assert", "args": {"selector": "target-list-view", "rowCount": 0}},
+    {"tool": "fx_set_text", "args": {"selector": ".search-box", "text": ""}}
+  ]
+}

@@ -9,6 +9,7 @@ This directory contains small, copyable examples for new users.
 | [`replay-headless.sh`](replay-headless.sh) | Starts both demos headless (Monocle) and replays all plans; CI runs it |
 | [`mcp/`](mcp/) | MCP configurations for Claude Code and Claude Desktop |
 | [`plans/`](plans/) | Replayable plans for the demo app |
+| [`third-party/controlsfx/`](third-party/controlsfx/) | The ControlsFX sampler as an application not written for FxPilot: build (download), start and test scripts, nine plans and a `SKILL.md` for agents |
 
 ## Run the demo
 

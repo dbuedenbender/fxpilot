@@ -30,10 +30,10 @@ import java.util.*;
 final class Recorder {
 
     /**
-     * Recording state. The stdio loop handles one request at a time, so no locking is needed.
-     * {@code recording == null} means "not recording".
+     * Recording state, guarded by the class lock; {@code recording == null} means "not recording". The stdio
+     * loop runs every call alone while a recording is active, the lock covers the moment it starts.
      */
-    private static List<Object> recording;
+    private static volatile List<Object> recording;
     private static String recordingName;
     private static String recordingStartedAt;
     /** Variable name per PasswordField and typed text (node ref + NUL + text) that the recording replaced. */
@@ -45,7 +45,11 @@ final class Recorder {
     private Recorder() {
     }
 
-    static Map<String, Object> startRecording(Map<String, Object> a) {
+    static boolean isRecording() {
+        return recording != null;
+    }
+
+    static synchronized Map<String, Object> startRecording(Map<String, Object> a) {
         if (recording != null) {
             return Results.toolError("Already recording '" + recordingName + "'. Call fx_record_stop first.");
         }
@@ -58,7 +62,7 @@ final class Recorder {
                 + "captured; fx_record_stop returns or writes the JSON plan.");
     }
 
-    static Map<String, Object> stopRecording(Map<String, Object> a) throws Exception {
+    static synchronized Map<String, Object> stopRecording(Map<String, Object> a) throws Exception {
         if (recording == null) {
             return Results.toolError("Not recording. Call fx_record_start first.");
         }
@@ -66,6 +70,7 @@ final class Recorder {
         recording = null;
         Map<String, Object> plan = new LinkedHashMap<>();
         plan.put("fxpilot", FxPilotMcpServer.VERSION);
+        plan.put("planVersion", PLAN_VERSION);
         plan.put("name", recordingName);
         plan.put("createdAt", recordingStartedAt);
         List<String> secretNames = new ArrayList<>(new LinkedHashSet<>(secrets.values()));
@@ -100,7 +105,7 @@ final class Recorder {
                 + "} instead. Pass the values on replay (fx_replay variables or --var " + names.get(0) + "=...).";
     }
 
-    static void recordStep(String tool, Map<String, Object> args, Map<String, Object> result) {
+    static synchronized void recordStep(String tool, Map<String, Object> args, Map<String, Object> result) {
         if (recording == null || Boolean.TRUE.equals(result.get("isError")) || !ToolCatalog.isRecorded(tool)) {
             return;
         }
@@ -108,6 +113,9 @@ final class Recorder {
         Map<?, ?> passwordField = passwordFieldOf(result);
         if (passwordField != null) {
             redact(recorded, "${" + secretName(passwordField, firstText(recorded)) + "}");
+        } else if (Boolean.TRUE.equals(recorded.get("sensitive")) && firstText(recorded) != null) {
+            // a PIN or API key in an ordinary TextField: the caller marks it, the endpoint cannot know
+            redact(recorded, "${" + secretName(null, firstText(recorded)) + "}");
         }
         Map<String, Object> step = new LinkedHashMap<>();
         step.put("tool", tool);
@@ -159,12 +167,12 @@ final class Recorder {
      * a second, different text gets password2 and so on, so a replay types what was typed.
      */
     private static String secretName(Map<?, ?> node, String text) {
-        String key = node.get("ref") + "\u0000" + text;
+        String key = (node == null ? "sensitive" : node.get("ref")) + "\u0000" + text;
         String known = secrets.get(key);
         if (known != null) {
             return known;
         }
-        Object id = node.get("id");
+        Object id = node == null ? null : node.get("id");
         String base = id != null && String.valueOf(id).matches("[A-Za-z0-9_.-]+") ? String.valueOf(id) : "password";
         String name = base;
         for (int n = 2; secrets.containsValue(name); n++) {
@@ -174,7 +182,7 @@ final class Recorder {
         return name;
     }
 
-    private static void recordAssert(Map<String, Object> args) {
+    private static synchronized void recordAssert(Map<String, Object> args) {
         if (recording == null) {
             return;
         }
@@ -472,9 +480,15 @@ final class Recorder {
             return Results.toolError("Cannot read plan file " + path.toAbsolutePath());
         }
         Map<String, Object> plan = Results.asMap(Json.parse(readPlan(path)));
+        Object rawVersion = plan.get("planVersion");
+        if (rawVersion != null && (!(rawVersion instanceof Number)
+                || ((Number) rawVersion).doubleValue() != PLAN_VERSION)) {
+            return planError("Plan " + path.getFileName() + " has unsupported planVersion " + rawVersion
+                    + " (this version of FxPilot replays planVersion " + PLAN_VERSION + ")");
+        }
         Object rawSteps = plan.get("steps");
         if (!(rawSteps instanceof List)) {
-            return Results.toolError("Plan " + path.getFileName() + " has no steps array");
+            return planError("Plan " + path.getFileName() + " has no steps array");
         }
         List<?> steps = (List<?>) rawSteps;
         boolean stopOnError = !Boolean.FALSE.equals(a.get("stopOnError"));
@@ -493,15 +507,33 @@ final class Recorder {
             }
         }
         if (!missing.isEmpty()) {
-            return Results.toolError("Plan " + path.getFileName() + " needs the password variable(s) "
+            return planError("Plan " + path.getFileName() + " needs the password variable(s) "
                     + String.join(", ", missing) + ". Pass them with fx_replay variables={\"" + missing.get(0)
                     + "\": \"...\"} or --var " + missing.get(0) + "=...");
+        }
+        // a ${name} without a value would be typed literally into the app; fail before the first step instead
+        Set<String> unknown = new LinkedHashSet<>();
+        for (Object rawStep : steps) {
+            collectUnknownPlaceholders(rawStep instanceof Map ? ((Map<?, ?>) rawStep).get("args") : null,
+                    variables.keySet(), unknown);
+        }
+        if (!unknown.isEmpty()) {
+            String first = unknown.iterator().next();
+            return planError("Plan " + path.getFileName() + " uses variable(s) without a value: "
+                    + String.join(", ", unknown) + ". Pass them with fx_replay variables={\"" + first
+                    + "\": \"...\"} or --var " + first + "=...");
+        }
+        boolean listSteps = Boolean.TRUE.equals(a.get("listSteps"));
+        boolean dryRun = Boolean.TRUE.equals(a.get("dryRun"));
+        if (listSteps || dryRun) {
+            return checkOnly(path, steps, listSteps, dryRun);
         }
         long delayMs = a.get("delayMs") instanceof Number ? ((Number) a.get("delayMs")).longValue() : 300;
         delayMs = Math.max(0, Math.min(10_000, delayMs));
         long started = System.currentTimeMillis();
         StringBuilder failures = new StringBuilder();
         StringBuilder report = new StringBuilder();
+        List<Map<String, Object>> failureDetails = new ArrayList<>();
         int passed = 0;
         int failed = 0;
         for (int i = 0; i < steps.size(); i++) {
@@ -538,6 +570,11 @@ final class Recorder {
                 failed++;
                 String detail = result == null ? "no result" : Results.textOf(result);
                 failures.append("  step ").append(i + 1).append(' ').append(tool).append(": ").append(detail).append('\n');
+                Map<String, Object> failure = new LinkedHashMap<>();
+                failure.put("step", i + 1);
+                failure.put("tool", tool);
+                failure.put("message", detail);
+                failureDetails.add(failure);
                 report.append("      <testcase name=\"step ").append(i + 1).append(' ').append(xml(tool))
                         .append("\" classname=\"fxpilot\"><failure message=\"").append(xml(detail))
                         .append("\"/></testcase>\n");
@@ -571,7 +608,72 @@ final class Recorder {
         String summary = "Replay " + path.getFileName() + ": " + (passed + failed) + "/" + steps.size()
                 + " step(s), passed=" + passed + ", failed=" + failed + ", durationMs=" + duration
                 + ", status=" + (failed == 0 ? "PASS" : "FAIL");
-        return failed == 0 ? Results.text(summary) : Results.toolError(summary + "\n" + failures);
+        Map<String, Object> structured = new LinkedHashMap<>();
+        structured.put("status", failed == 0 ? "PASS" : "FAIL");
+        structured.put("passed", passed);
+        structured.put("failed", failed);
+        structured.put("steps", steps.size());
+        structured.put("durationMs", duration);
+        structured.put("failures", failureDetails);
+        return failed == 0 ? Results.text(summary, structured)
+                : Results.toolError(summary + "\n" + failures, structured);
+    }
+
+    /** Current plan format, written by fx_record_stop; plans without the field are version 1 (FxPilot 1.0/1.1). */
+    static final int PLAN_VERSION = 1;
+
+    private static final java.util.regex.Pattern PLACEHOLDER = java.util.regex.Pattern.compile("\\$\\{([^}]+)\\}");
+
+    /** dryRun/listSteps: the plan was read and its variables resolve; nothing is sent to the app. */
+    private static Map<String, Object> checkOnly(Path path, List<?> steps, boolean listSteps, boolean dryRun) {
+        Map<String, Object> structured = new LinkedHashMap<>();
+        structured.put("status", "PASS");
+        structured.put("steps", steps.size());
+        structured.put("dryRun", dryRun);
+        if (listSteps) {
+            StringBuilder list = new StringBuilder();
+            for (int i = 0; i < steps.size(); i++) {
+                Object step = steps.get(i);
+                Object tool = step instanceof Map ? ((Map<?, ?>) step).get("tool") : null;
+                Object args = step instanceof Map ? ((Map<?, ?>) step).get("args") : null;
+                list.append(i + 1).append(' ').append(tool);
+                if (args instanceof Map && ((Map<?, ?>) args).get("selector") != null) {
+                    list.append(' ').append(((Map<?, ?>) args).get("selector"));
+                }
+                list.append('\n');
+            }
+            return Results.text(list.toString(), structured);
+        }
+        return Results.text("Dry run " + path.getFileName() + ": " + steps.size()
+                + " step(s), variables OK, status=PASS", structured);
+    }
+
+    private static Map<String, Object> planError(String message) {
+        Map<String, Object> structured = new LinkedHashMap<>();
+        structured.put("status", "FAIL");
+        structured.put("passed", 0);
+        structured.put("failed", 0);
+        structured.put("error", message);
+        return Results.toolError(message, structured);
+    }
+
+    private static void collectUnknownPlaceholders(Object value, Set<String> variables, Set<String> unknown) {
+        if (value instanceof String) {
+            java.util.regex.Matcher m = PLACEHOLDER.matcher((String) value);
+            while (m.find()) {
+                if (!variables.contains(m.group(1))) {
+                    unknown.add(m.group(1));
+                }
+            }
+        } else if (value instanceof Map) {
+            for (Object nested : ((Map<?, ?>) value).values()) {
+                collectUnknownPlaceholders(nested, variables, unknown);
+            }
+        } else if (value instanceof List) {
+            for (Object nested : (List<?>) value) {
+                collectUnknownPlaceholders(nested, variables, unknown);
+            }
+        }
     }
 
     private static Map<String, Object> resolveArgs(Map<String, Object> args, Map<String, Object> variables) {
@@ -641,7 +743,7 @@ final class Recorder {
         if (args.length < 2) {
             System.err.println("Usage: java -jar fxpilot.jar --replay <plan.json> "
                     + "[--port <n>] [--delay <ms>] [--continue-on-error] [--retry <n>] "
-                    + "[--screenshot-on-failure] [--report <xml>] [--var key=value]");
+                    + "[--screenshot-on-failure] [--report <xml>] [--var key=value] [--dry-run] [--list-steps]");
             return 2;
         }
         Map<String, Object> a = new LinkedHashMap<>();
@@ -664,6 +766,12 @@ final class Recorder {
                         break;
                     case "--screenshot-on-failure":
                         a.put("screenshotOnFailure", true);
+                        break;
+                    case "--dry-run":
+                        a.put("dryRun", true);
+                        break;
+                    case "--list-steps":
+                        a.put("listSteps", true);
                         break;
                     case "--report":
                         a.put("junitReport", args[++i]);

@@ -2,6 +2,8 @@ param(
     [string]$Version = "",
     [string]$Sha256 = "",
     [string]$Url = "http://127.0.0.1:8765",
+    [string]$Jar = "",
+    [string]$Java = "java",
     [string]$Token = ""
 )
 
@@ -15,16 +17,25 @@ if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
     throw "Claude Code CLI ('claude') is not installed or not on PATH."
 }
 
-$jar = Get-FxPilotJar -Version $Version -Sha256 $Sha256
+Assert-Java11 $Java
+$jar = Resolve-FxPilotJar -Jar $Jar -Version $Version -Sha256 $Sha256
 
 $remove = @("mcp", "remove", "--scope", "user", "fxpilot")
-& claude @remove 2>$null | Out-Null
+# Windows PowerShell 5.1 turns native stderr into an error record, which "Stop" would make fatal when no entry
+# exists yet.
+$previous = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+try {
+    & claude @remove 2>$null | Out-Null
+} finally {
+    $ErrorActionPreference = $previous
+}
 
 $argsList = @("mcp", "add", "--scope", "user", "fxpilot", "-e", "FXPILOT_URL=$Url")
 if ($Token) {
     $argsList += @("-e", "FXPILOT_TOKEN=$Token")
 }
-$argsList += @("--", "java", "-jar", $jar)
+$argsList += @("--", $Java, "-jar", $jar)
 
 & claude @argsList
 if ($LASTEXITCODE -ne 0) {

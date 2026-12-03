@@ -22,9 +22,30 @@ Optional arguments:
 
 ```bat
 scripts\install-claude-desktop.cmd -Version 1.1.1 -Url http://127.0.0.1:8766 -Token your-token
+scripts\install-claude-code.cmd -Jar C:\build\fxpilot.jar -Java "C:\Program Files\Eclipse Adoptium\jdk-17\bin\java.exe"
 ```
 
+`-Jar` registers a local jar (e.g. your own build) instead of downloading one. `-Java` picks the Java that runs the MCP server; the installers check that it is Java 11 or newer, because machines that run an older application often have an old `java` on `PATH`.
+
 The Claude Desktop installer backs up an existing `claude_desktop_config.json` to `.bak` and merges the `fxpilot` entry without removing other MCP servers.
+
+## Remote application host over SSH
+
+To drive an application on another machine, run the MCP server there and carry its stdio over SSH:
+
+```bat
+scripts\install-claude-code-ssh.cmd -SshHost appuser@apphost
+scripts\install-claude-desktop-ssh.cmd -SshHost appuser@apphost -RemoteWrapper "C:\FxPilot\scripts\fxpilot-mcp-ssh.cmd"
+```
+
+| Script | Runs on | Purpose |
+|---|---|---|
+| `fxpilot-mcp-ssh.sh` / `.cmd` | application host | starts the MCP server with a working directory and the safe defaults `FXPILOT_EXEC=false`, `FXPILOT_DANGEROUS=false` |
+| `install-claude-code-ssh.ps1` / `.cmd` | client | registers `ssh ... fxpilot-mcp-ssh` with Claude Code |
+| `install-claude-desktop-ssh.ps1` / `.cmd` | client | adds the same entry to `claude_desktop_config.json` |
+| `ssh-smoke.sh` | client | sends an MCP ping over SSH and checks the reply |
+
+See [docs/remote-access.md](../docs/remote-access.md) for SSH keys, forced commands, tokens and file paths.
 
 ## Launcher only
 
@@ -50,6 +71,9 @@ chmod +x scripts/fxpilot-mcp.sh
 ```
 
 The jar is cached under `${XDG_CACHE_HOME:-$HOME/.cache}/fxpilot/`.
+
+Both launchers start the server with `java` from `PATH`; set `FXPILOT_JAVA` to the full path of a Java 11+
+executable when that one is older.
 
 ### MCP configuration
 
