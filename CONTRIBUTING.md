@@ -59,4 +59,7 @@ Report vulnerabilities privately as described in [`SECURITY.md`](SECURITY.md), n
 
 ## Releases
 
-The release process is documented in [`docs/maven-central.md`](docs/maven-central.md).
+Versioning follows the [release policy](docs/compatibility.md#release-policy): within a major version the
+public API, tool names, existing arguments and plans stay compatible, while an unsafe security default may change in
+a minor release if the old behaviour stays available as an explicit setting. The release process is documented in
+[`docs/maven-central.md`](docs/maven-central.md).
