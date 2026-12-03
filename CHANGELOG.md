@@ -2,7 +2,7 @@
 
 ## [1.2.0] - 2026-12-03
 
-Feature release. It brings over what proved useful in SwingPilot, the Swing port of FxPilot, where agents drive large, older business applications: those apps open dialogs from handlers, validate fields on focus loss, re-sort tables and rarely name their controls. Each change below addresses one of the ways an agent lost track there. Tool names and existing arguments stay compatible; the few behaviour changes are listed under *Changed* with the reason.
+Feature release. It brings over what proved useful in SwingPilot, the Swing port of FxPilot, where agents drive large, older business applications: those apps open dialogs from handlers, validate fields on focus loss, re-sort tables and rarely name their controls. Each change below addresses one of the ways an agent lost track there. Tool names and existing arguments stay compatible; the few behaviour changes are listed under *Changed* with the reason. As allowed by the [release policy](docs/compatibility.md#release-policy), this minor release also makes an unsafe security default safe: the endpoint now requires a token unless `token=none` is set.
 
 ### Added
 
@@ -51,7 +51,7 @@ Found with the ControlsFX sampler:
 
 ### Deferred to 2.0
 
-These would make FxPilot safer by default, but they break existing setups, so they wait for the next major version: `fxpilot.dangerous` off by default and `fx_exec` opt-in instead of opt-out. 1.2.0 already offers each of them as a setting (`fxpilot.dangerous=false`, `FXPILOT_EXEC=false`), and the SSH wrappers use the safe values.
+These would make FxPilot safer by default but are not part of 1.2.0: `fxpilot.dangerous` off by default and `fx_exec` opt-in instead of opt-out. Both remain available as settings (`fxpilot.dangerous=false`, `FXPILOT_EXEC=false`), the SSH wrappers use the safe values, and a future change follows the [release policy](docs/compatibility.md#release-policy).
 
 ## [1.1.1] - 2026-11-26
 
