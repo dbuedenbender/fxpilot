@@ -11,6 +11,10 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -70,11 +74,60 @@ jobs:
           </settings>
           EOF
 
+      - name: Resolve version
+        id: version
+        run: echo "version=$(./mvnw -q -DforceStdout help:evaluate -Dexpression=project.version)" >> "$GITHUB_OUTPUT"
+
       - name: Deploy to Central Portal
         if: steps.central.outputs.enabled == 'true'
         env:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
-        run: ./mvnw -B -Prelease deploy
+        # sbom adds target/bom.json; the release artifacts are attached to the GitHub release below.
+        run: ./mvnw -B -Prelease,sbom deploy
+
+      - name: Collect release artifacts
+        if: steps.central.outputs.enabled == 'true'
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          OUT="release/$VERSION"
+          mkdir -p "$OUT"
+          cp target/fxpilot.jar target/fxpilot-sources.jar target/fxpilot-javadoc.jar "$OUT/"
+          cp target/*.asc "$OUT/" 2>/dev/null || true
+          cp target/bom.json "$OUT/fxpilot-sbom.json"
+          cp LICENSE NOTICE README.md CHANGELOG.md "$OUT/"
+          cd "$OUT"
+          for f in *.jar fxpilot-sbom.json; do
+            sha256sum "$f" | cut -c1-64 > "$f.sha256"
+          done
+          sha256sum *.jar fxpilot-sbom.json > SHA256SUMS
+
+      - name: Install cosign
+        if: steps.central.outputs.enabled == 'true'
+        uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
+
+      - name: Sign release jars and SBOM
+        if: steps.central.outputs.enabled == 'true'
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          for f in release/$VERSION/*.jar release/$VERSION/fxpilot-sbom.json; do
+            cosign sign-blob --yes --bundle "$f.bundle" "$f"
+          done
+
+      - name: Attest build provenance
+        if: steps.central.outputs.enabled == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: 'release/${{ steps.version.outputs.version }}/*.jar'
+
+      - name: Attach to the GitHub release
+        if: steps.central.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 \
+            || gh release create "${GITHUB_REF_NAME}" --draft --title "FxPilot ${GITHUB_REF_NAME#v}" --notes-file CHANGELOG.md
+          gh release upload "${GITHUB_REF_NAME}" "release/$VERSION"/* --clobber
 
       - name: Central publishing skipped
         if: steps.central.outputs.enabled != 'true'

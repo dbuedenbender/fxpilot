@@ -48,9 +48,10 @@ import java.util.function.Supplier;
  * <p>Disabled unless the system property {@code fxpilot.port} (or env {@code FXPILOT_PORT}) is set.
  * Binds to the loopback interface only and only answers requests whose {@code Host} header names the
  * loopback address and that carry no {@code Origin} header, so a web page cannot reach it through DNS
- * rebinding. If {@code fxpilot.token} / {@code FXPILOT_TOKEN} is set, every request must send it in the
- * {@code X-FxPilot-Token} header; {@code auto} generates one and writes it to a per-user token file
- * (see {@link TokenFile}). {@link #setNotes(String)} or {@code -Dfxpilot.notes=...} publish
+ * rebinding. A token is required by default: leaving {@code fxpilot.token} / {@code FXPILOT_TOKEN} unset
+ * behaves like {@code auto}, generates one and writes it to a per-user token file (see {@link TokenFile});
+ * every request must send it in the {@code X-FxPilot-Token} header. {@code token=none} turns the check off.
+ * {@link #setNotes(String)} or {@code -Dfxpilot.notes=...} publish
  * application-specific hints (e.g. dangerous buttons) via /health. {@code fxpilot.auditFile} writes a JSONL
  * audit trail of write requests (see {@link AuditLog}).
  */
@@ -58,6 +59,9 @@ public final class FxPilotServer {
 
     /** Version of the HTTP API: additive changes keep it, breaking changes raise it. */
     static final String API_VERSION = "1";
+
+    /** Token value that turns authentication off; without a token the endpoint uses {@code auto}. */
+    static final String NO_TOKEN = "none";
 
     private static FxPilotServer instance;
     private static volatile String notes;
@@ -78,8 +82,9 @@ public final class FxPilotServer {
     private volatile String lastErrorCode;
 
     private FxPilotServer(int port, String token) throws IOException {
-        this.tokenFile = TokenFile.AUTO.equalsIgnoreCase(token == null ? "" : token.trim());
-        this.token = tokenFile ? TokenFile.generate() : token;
+        String mode = token == null || token.trim().isEmpty() ? TokenFile.AUTO : token.trim();
+        this.tokenFile = TokenFile.AUTO.equalsIgnoreCase(mode);
+        this.token = tokenFile ? TokenFile.generate() : NO_TOKEN.equalsIgnoreCase(mode) ? null : mode;
         String ro = config("fxpilot.readonly", "FXPILOT_READONLY");
         this.readOnly = ro != null && Boolean.parseBoolean(ro.trim());
         this.audit = new AuditLog(config("fxpilot.auditFile", "FXPILOT_AUDIT_FILE"));
@@ -128,7 +133,8 @@ public final class FxPilotServer {
 
     /**
      * Starts the endpoint on 127.0.0.1:{@code port}. Does nothing if it is already running. A {@code token}
-     * of {@code auto} generates a random token and writes it to the per-user token file for this port.
+     * of {@code auto}, {@code null} or blank generates a random token and writes it to the per-user token
+     * file for this port; {@code none} turns authentication off.
      */
     public static synchronized void start(int port, String token) {
         if (instance != null) {
@@ -169,11 +175,11 @@ public final class FxPilotServer {
         }
     }
 
-    /** Without a token and outside read-only mode any local process of any user can drive the UI. */
+    /** With {@code token=none} and outside read-only mode any local process of any user can drive the UI. */
     private void warnIfOpen() {
-        if ((token == null || token.isEmpty()) && !readOnly) {
-            System.err.println("[fxpilot] WARNING: no token; any local process can drive the UI. "
-                    + "Start with token=auto (agent) or -Dfxpilot.token=auto, or use fxpilot.readonly=true.");
+        if (token == null && !readOnly) {
+            System.err.println("[fxpilot] WARNING: token=none; any local process can drive the UI. "
+                    + "Leave the token unset (auto) or set token=<secret>, or use fxpilot.readonly=true.");
         }
     }
 

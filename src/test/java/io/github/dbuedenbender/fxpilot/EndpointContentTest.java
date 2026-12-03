@@ -62,6 +62,26 @@ class EndpointContentTest extends UiTestBase {
     }
 
     @Test
+    void tableCellClickSelectsTheRowAndStartsTheEditor() throws Exception {
+        String clicked = ok("/exec", "op", "tableClick", "selector", "notesTable", "row", "0", "column", "Note",
+                "clicks", "2");
+        assertTrue(clicked.contains("\"editor\""), clicked);
+        assertTrue(clicked.contains("\"type\":\"TextField\""), clicked);
+        assertTrue(read("/node", "selector", "notesTable").contains("\"selectedIndex\":0"));
+        assertError(post("/exec", "op", "tableClick", "selector", "notesTable", "row", "0", "column", "Nope"),
+                404, "ITEM_NOT_FOUND");
+    }
+
+    @Test
+    void tableLookupClicksTheButtonInTheCellEditor() throws Exception {
+        ok("/exec", "op", "tableLookup", "selector", "notesTable", "row", "0", "column", "Pick");
+        assertTrue(read("/exec", "op", "tableCell", "selector", "notesTable", "row", "0", "column", "Pick")
+                .contains("\"value\":\"picked-0\""));
+        assertError(post("/exec", "op", "tableLookup", "selector", "notesTable", "row", "0", "column", "Note"),
+                400, "UNSUPPORTED_NODE");
+    }
+
+    @Test
     void chartData() throws Exception {
         String body = read("/exec", "op", "chart", "selector", "chart");
         assertTrue(body.contains("\"title\":\"Weekly output\""), body);

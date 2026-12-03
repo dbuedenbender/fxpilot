@@ -76,6 +76,8 @@ final class Operations {
         // tables and trees
         read("tableCell", TableOps::tableCell);
         read("tableRows", TableOps::tableRows);
+        write("tableClick", TableOps::tableClick);
+        write("tableLookup", TableOps::tableLookup);
         write("tableEdit", p -> action(p, n -> TableOps.tableEdit(n, p)));
         write("tableCellSet", p -> action(p, n -> TableOps.tableCellSet(n, p)));
         write("tableSort", p -> action(p, n -> TableOps.tableSort(n, p)));

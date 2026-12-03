@@ -30,7 +30,10 @@ After changing the file, quit Claude Desktop completely and start it again.
 
 ## Token
 
-When the FxPilot endpoint uses a token, add it to the MCP environment:
+The endpoint generates a token by default and writes it to the per-user token file; the MCP server reads
+that file, so the examples above need no `FXPILOT_TOKEN` for the default setup.
+
+Only a static token (`token=your-token` on the app) goes into the MCP environment:
 
 ```json
 "env": {
@@ -44,6 +47,8 @@ The app must be started with the same token:
 ```bat
 -javaagent:C:\path\to\fxpilot.jar=port=8765,token=your-token
 ```
+
+`token=none` turns authentication off; do not use it for anything but a local test.
 
 ## Multiple applications
 

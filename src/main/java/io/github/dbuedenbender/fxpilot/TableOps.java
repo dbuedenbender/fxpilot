@@ -17,11 +17,17 @@ package io.github.dbuedenbender.fxpilot;
 
 import javafx.event.Event;
 import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBoxBase;
 import javafx.scene.control.MultipleSelectionModel;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableColumnBase;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TablePosition;
+import javafx.scene.control.TextInputControl;
+import javafx.scene.control.TreeTableCell;
 import javafx.scene.control.TreeTableColumn;
 import javafx.scene.control.TreeTablePosition;
 import javafx.scene.control.TreeTableView;
@@ -282,8 +288,10 @@ final class TableOps {
     }
 
     static void tableEdit(Node node, Map<String, String> p) {
-        int row = row(node, p);
-        String column = p.get("column");
+        startEditing(node, row(node, p), p.get("column"));
+    }
+
+    private static void startEditing(Node node, int row, String column) {
         if (node instanceof TableView) {
             TableView<?> table = (TableView<?>) node;
             TableColumn<?, ?> col = tableColumn(table, column);
@@ -296,10 +304,197 @@ final class TableOps {
             TreeTableView<?> table = (TreeTableView<?>) node;
             TreeTableColumn<?, ?> col = treeTableColumn(table, column);
             table.getSelectionModel().select(row);
+            table.scrollTo(row);
             table.edit(row, (TreeTableColumn) col);
             return;
         }
         throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, Selectors.typeName(node) + " is not a TableView/TreeTableView");
+    }
+
+    private static void cancelEditing(Node node) {
+        if (node instanceof TableView) {
+            ((TableView<?>) node).edit(-1, null);
+        } else if (node instanceof TreeTableView) {
+            ((TreeTableView<?>) node).edit(-1, null);
+        }
+    }
+
+    /**
+     * Clicks into a cell with synthetic mouse events, so the table and its listeners react as to a user: a
+     * click selects the row, a double click may start the cell editor or open what the application opens on a
+     * double click. An active editor afterwards is named as {@code editor} in the answer.
+     */
+    static Map<String, Object> tableClick(Map<String, String> p) {
+        int clicks = Params.bounded(p, "clicks", 1, 1, 3);
+        String column = Params.req(p, "column");
+        int[] clickedRow = new int[1];
+        Node[] clickedTable = new Node[1];
+        Map<String, Object> result = Params.action(p, n -> {
+            clickedTable[0] = n;
+            clickedRow[0] = row(n, p);
+            Node cell = cellNode(n, clickedRow[0], column, true);
+            InputOps.clickNode(cell, Params.opt(p, "button", "PRIMARY"), clicks, p.get("modifiers"));
+        });
+        if ("done".equals(result.get("status")) && clickedTable[0] != null) {
+            Map<String, Object> editor = FxThread.query(() -> editorInfo(clickedTable[0], clickedRow[0], column));
+            if (editor != null) {
+                result = new LinkedHashMap<>(result);
+                result.put("editor", editor);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Opens the lookup of a cell editor that has a button (a field plus "...") by starting the editor like
+     * {@link #tableEdit} and clicking the button ({@code buttonIndex}, default 0). A dialog it opens usually
+     * is modal, so the answer is {@code pending}.
+     */
+    static Map<String, Object> tableLookup(Map<String, String> p) {
+        String column = Params.req(p, "column");
+        return Params.action(p, n -> {
+            int row = row(n, p);
+            startEditing(n, row, column);
+            Node cell;
+            try {
+                cell = cellNode(n, row, column, false);
+            } catch (FxPilotException e) {
+                cancelEditing(n);
+                throw e;
+            }
+            List<Button> buttons = editorButtons(cell);
+            int index = Params.intVal(p, "buttonIndex", 0);
+            if (buttons.isEmpty()) {
+                cancelEditing(n);
+                throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, "The cell editor of " + row + "/" + column
+                        + " has no button; use action=edit");
+            }
+            if (index < 0 || index >= buttons.size()) {
+                cancelEditing(n);
+                throw new FxPilotException(404, Codes.ITEM_NOT_FOUND, "buttonIndex " + index + " out of range ("
+                        + buttons.size() + " buttons in the editor)");
+            }
+            Button button = buttons.get(index);
+            DenyList.checkDenied("lookup button", button);
+            if (button.isDisabled()) {
+                throw new FxPilotException(409, Codes.NODE_DISABLED, "lookup button is disabled");
+            }
+            button.fire();
+        });
+    }
+
+    /** The rendered cell for a row/column; scrolls it into view first when asked. */
+    private static Node cellNode(Node node, int row, String column, boolean scroll) {
+        if (node instanceof TableView) {
+            TableView<?> table = (TableView<?>) node;
+            TableColumn<?, ?> col = tableColumn(table, column);
+            if (scroll) {
+                table.scrollTo(row);
+            }
+            table.applyCss();
+            table.layout();
+            for (Node n : table.lookupAll(".table-cell")) {
+                if (n instanceof TableCell) {
+                    TableCell<?, ?> cell = (TableCell<?, ?>) n;
+                    if (cell.isVisible() && cell.getIndex() == row && cell.getTableColumn() == col) {
+                        return cell;
+                    }
+                }
+            }
+        } else if (node instanceof TreeTableView) {
+            TreeTableView<?> table = (TreeTableView<?>) node;
+            TreeTableColumn<?, ?> col = treeTableColumn(table, column);
+            if (scroll) {
+                table.scrollTo(row);
+            }
+            table.applyCss();
+            table.layout();
+            for (Node n : table.lookupAll(".tree-table-cell")) {
+                if (n instanceof TreeTableCell) {
+                    TreeTableCell<?, ?> cell = (TreeTableCell<?, ?>) n;
+                    if (cell.isVisible() && cell.getIndex() == row && cell.getTableColumn() == col) {
+                        return cell;
+                    }
+                }
+            }
+        } else {
+            throw new FxPilotException(400, Codes.UNSUPPORTED_NODE,
+                    Selectors.typeName(node) + " is not a TableView/TreeTableView");
+        }
+        throw new FxPilotException(404, Codes.NODE_NOT_FOUND, "Cell " + row + "/" + column
+                + " is not rendered; scroll it into view first");
+    }
+
+    private static Map<String, Object> editorInfo(Node node, int row, String column) {
+        Node cell;
+        try {
+            cell = cellNode(node, row, column, false);
+        } catch (FxPilotException e) {
+            return null;
+        }
+        Node editor = findEditor(cell, 0);
+        if (editor == null) {
+            return null;
+        }
+        Map<String, Object> m = new LinkedHashMap<>(NodeInfo.info(editor));
+        m.put("row", row);
+        m.put("column", cellColumn(cell));
+        return m;
+    }
+
+    private static Node findEditor(Node node, int depth) {
+        if (depth > 10) {
+            return null;
+        }
+        if (node instanceof TextInputControl || node instanceof ComboBoxBase) {
+            return node;
+        }
+        if (node instanceof Parent) {
+            for (Node child : ((Parent) node).getChildrenUnmodifiable()) {
+                if (!child.isVisible()) {
+                    continue;
+                }
+                Node found = findEditor(child, depth + 1);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String cellColumn(Node cell) {
+        if (cell instanceof TableCell) {
+            return ((TableCell<?, ?>) cell).getTableColumn().getText();
+        }
+        if (cell instanceof TreeTableCell) {
+            return ((TreeTableCell<?, ?>) cell).getTableColumn().getText();
+        }
+        return null;
+    }
+
+    /** Visible buttons inside a cell editor, in node order. */
+    private static List<Button> editorButtons(Node cell) {
+        List<Button> out = new ArrayList<>();
+        collectButtons(cell, out, 0);
+        return out;
+    }
+
+    private static void collectButtons(Node node, List<Button> out, int depth) {
+        if (depth > 10 || !node.isVisible()) {
+            return;
+        }
+        if (node instanceof Button) {
+            out.add((Button) node);
+            return;
+        }
+        if (node instanceof Parent) {
+            for (Node child : ((Parent) node).getChildrenUnmodifiable()) {
+                if (child.isVisible()) {
+                    collectButtons(child, out, depth + 1);
+                }
+            }
+        }
     }
 
     /**

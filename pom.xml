@@ -335,7 +335,36 @@
             </properties>
         </profile>
 
-        <!-- Release only: mvnw.cmd -Prelease deploy (GPG signs artifacts, which CI must not do) -->
+        <!-- Release only: CycloneDX SBOM next to the jars, attached to the GitHub release -->
+        <profile>
+            <id>sbom</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.cyclonedx</groupId>
+                        <artifactId>cyclonedx-maven-plugin</artifactId>
+                        <version>2.9.3</version>
+                        <inherited>false</inherited>
+                        <executions>
+                            <execution>
+                                <id>aggregate-sbom</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>makeAggregateBom</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                        <configuration>
+                            <outputFormat>json</outputFormat>
+                            <outputName>bom</outputName>
+                            <includeTestScope>false</includeTestScope>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- Release only: mvnw.cmd -Prelease,sbom deploy (GPG signs artifacts, which CI must not do) -->
         <profile>
             <id>release</id>
             <build>

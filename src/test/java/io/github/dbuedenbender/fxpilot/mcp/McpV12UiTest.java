@@ -39,7 +39,7 @@ class McpV12UiTest {
     @BeforeEach
     void start() throws Exception {
         TestUi.show();
-        FxPilotServer.start(0, null);
+        FxPilotServer.start(0, "none");
         port = TestEndpoint.port();
         TableSnapshots.clear();
     }

@@ -217,6 +217,11 @@ final class InputOps {
         });
     }
 
+    /** Click a node that was already resolved (table cells), so callers do not build a selector. */
+    static void clickNode(Node node, String button, int clicks, String modifiers) {
+        clickNode(node, mouseButton(button), clicks, parseModifiers(modifiers));
+    }
+
     private static void clickNode(Node node, MouseButton button, int clicks, Modifiers mods) {
         Bounds b = node.localToScene(node.getBoundsInLocal());
         Point2D screen = node.localToScreen(b.getWidth() / 2, b.getHeight() / 2);
