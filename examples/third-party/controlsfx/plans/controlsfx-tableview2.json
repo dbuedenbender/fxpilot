@@ -1,0 +1,21 @@
+{
+  "fxpilot": "1.2.0",
+  "planVersion": 1,
+  "name": "controlsfx-tableview2",
+  "steps": [
+    {"tool": "fx_set_text", "args": {"selector": ".search-box", "text": "TableView2"}},
+    {"tool": "fx_click", "args": {"selector": "text=TableView2", "within": "TreeView"}},
+    {"tool": "fx_select", "args": {"selector": "TabPane", "value": "Sample"}},
+    {"tool": "fx_wait_for", "args": {"selector": ".table-view2", "rowCount": 100, "timeoutMs": 10000}},
+    {"tool": "fx_table", "args": {"selector": ".table-view2", "action": "select", "row": "First Name=First Name:  0;City=City: 1"}},
+    {"tool": "fx_assert", "args": {"selector": ".table-view2", "selectedIndex": 40}},
+    {"tool": "fx_table", "args": {"selector": ".table-view2", "action": "select", "row": "3"}},
+    {"tool": "fx_assert", "args": {"selector": ".table-view2", "selectedIndex": 3}},
+    {"tool": "fx_selection", "args": {"selector": ".table-view2", "action": "clear"}},
+    {"tool": "fx_set_checked", "args": {"selector": "text=Show Data", "checked": false}},
+    {"tool": "fx_assert", "args": {"selector": ".table-view2", "rowCount": 0}},
+    {"tool": "fx_set_checked", "args": {"selector": "text=Show Data", "checked": true}},
+    {"tool": "fx_wait_for", "args": {"selector": ".table-view2", "rowCount": 100, "timeoutMs": 5000}},
+    {"tool": "fx_set_text", "args": {"selector": ".search-box", "text": ""}}
+  ]
+}

@@ -19,31 +19,45 @@ import io.github.dbuedenbender.fxpilot.internal.TokenFiles;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.EnumSet;
+import java.util.List;
 
 /**
  * Token exchange for {@code fxpilot.token=auto}: the endpoint generates a random token and writes it to
  * {@code <dir>/<port>.token}, where the MCP server reads it. The directory is per user
- * ({@code %LOCALAPPDATA%\FxPilot\ports} on Windows, {@code ~/.fxpilot/ports} elsewhere), and on POSIX
- * systems the file is readable by the owner only. {@code fxpilot.tokenDir} / {@code FXPILOT_TOKEN_DIR}
- * override the directory.
+ * ({@code %LOCALAPPDATA%\FxPilot\ports} on Windows, {@code ~/.fxpilot/ports} elsewhere), and the file is
+ * readable by the current user only: POSIX permissions {@code rw-------}, on Windows an ACL with a single entry
+ * for the current user instead of the ACL inherited from the directory. {@code fxpilot.tokenDir} /
+ * {@code FXPILOT_TOKEN_DIR} override the directory.
  *
- * <p>The directory itself comes from {@link TokenFiles}, which the MCP server uses as well.
+ * <p>The file is written to a temporary file first and moved into place, so a reader never sees a half-written
+ * token. The directory itself comes from {@link TokenFiles}, which the MCP server uses as well.
  */
 final class TokenFile {
 
     static final String AUTO = "auto";
+
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private TokenFile() {
     }
 
     static String generate() {
         byte[] bytes = new byte[32];
-        new SecureRandom().nextBytes(bytes);
+        RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
@@ -54,19 +68,66 @@ final class TokenFile {
     static Path write(int port, String token) throws IOException {
         Path file = path(port);
         Files.createDirectories(file.getParent());
-        Files.deleteIfExists(file);
-        if (file.getFileSystem().supportedFileAttributeViews().contains("posix")) {
-            Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-        } else {
-            Files.createFile(file);
+        Path temp = Files.createTempFile(file.getParent(), ".token-", ".tmp");
+        try {
+            if (file.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+                Files.setPosixFilePermissions(temp, PosixFilePermissions.fromString("rw-------"));
+            } else {
+                restrictAcl(temp);
+            }
+            Files.write(temp, token.getBytes(StandardCharsets.UTF_8));
+            try {
+                Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temp);
         }
-        Files.write(file, token.getBytes(StandardCharsets.UTF_8));
         return file;
     }
 
-    static void delete(int port) {
+    /**
+     * Replaces the inherited ACL with one entry for the current user. Matters when {@code fxpilot.tokenDir} points
+     * to a directory other users can read; a failure only warns, because the default directory under
+     * {@code %LOCALAPPDATA%} is private anyway.
+     */
+    static void restrictAcl(Path file) {
+        AclFileAttributeView view = Files.getFileAttributeView(file, AclFileAttributeView.class);
+        if (view == null) {
+            return;
+        }
         try {
-            Files.deleteIfExists(path(port));
+            UserPrincipal user = file.getFileSystem().getUserPrincipalLookupService()
+                    .lookupPrincipalByName(System.getProperty("user.name"));
+            AclEntry entry = AclEntry.newBuilder()
+                    .setType(AclEntryType.ALLOW)
+                    .setPrincipal(user)
+                    .setPermissions(EnumSet.allOf(AclEntryPermission.class))
+                    .build();
+            view.setAcl(List.of(entry));
+        } catch (IOException | RuntimeException e) {
+            System.err.println("[fxpilot] could not restrict the ACL of the token file: " + e);
+        }
+    }
+
+    /**
+     * Deletes the token file only when it still contains this server's token. A late shutdown hook of an older
+     * JVM on the same port must not remove the token file of a newer instance.
+     */
+    static void deleteIfOwned(int port, String token) {
+        if (token == null || token.isEmpty()) {
+            return;
+        }
+        Path file = path(port);
+        try {
+            if (!Files.isRegularFile(file)) {
+                return;
+            }
+            String stored = new String(Files.readAllBytes(file), StandardCharsets.UTF_8).trim();
+            if (MessageDigest.isEqual(stored.getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8))) {
+                Files.deleteIfExists(file);
+            }
         } catch (IOException e) {
             System.err.println("[fxpilot] could not delete token file: " + e);
         }

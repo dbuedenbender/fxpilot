@@ -1,0 +1,20 @@
+{
+  "fxpilot": "1.2.0",
+  "planVersion": 1,
+  "name": "controlsfx-navigation",
+  "steps": [
+    {"tool": "fx_set_text", "args": {"selector": ".search-box", "text": "Toggle"}},
+    {"tool": "fx_wait_for", "args": {"selector": "text=ToggleSwitch", "within": "TreeView", "timeoutMs": 5000}},
+    {"tool": "fx_assert", "args": {"selector": "text=Rating", "within": "TreeView", "exists": false}},
+    {"tool": "fx_click", "args": {"selector": "text=ToggleSwitch", "within": "TreeView"}},
+    {"tool": "fx_select", "args": {"selector": "TabPane", "value": "Sample"}},
+    {"tool": "fx_wait_for", "args": {"selector": "ToggleSwitch", "visible": true, "timeoutMs": 10000}},
+    {"tool": "fx_assert", "args": {"selector": "text=Normal selected", "visible": true}},
+    {"tool": "fx_select", "args": {"selector": "TabPane", "value": "Source"}},
+    {"tool": "fx_assert", "args": {"selector": "TabPane", "selectedIndex": 2}},
+    {"tool": "fx_select", "args": {"selector": "TabPane", "value": "Sample"}},
+    {"tool": "fx_assert", "args": {"selector": "TabPane", "selectedIndex": 0}},
+    {"tool": "fx_set_text", "args": {"selector": ".search-box", "text": ""}},
+    {"tool": "fx_wait_for", "args": {"selector": "text=Action Group", "within": "TreeView", "timeoutMs": 5000}}
+  ]
+}

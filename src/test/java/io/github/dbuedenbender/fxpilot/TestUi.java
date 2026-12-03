@@ -18,6 +18,7 @@ package io.github.dbuedenbender.fxpilot;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
+import javafx.event.Event;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
@@ -157,6 +158,100 @@ public final class TestUi {
             status.setText(d.showAndWait().map(b -> b == apply ? "german ok" : "german cancel").orElse("german none"));
         });
         return new HBox(toolBar, scroll, actions, notes, german);
+    }
+
+    /**
+     * Controls for the 1.2 features: a field that commits on ENTER or focus loss, a dialog opened later with
+     * runLater, an Alert with content text, an icon-only button and a window that refuses to close.
+     */
+    private static Parent v12(Label status) {
+        TextField commitField = new TextField();
+        commitField.setId("commitField");
+        commitField.setOnAction(e -> status.setText("committed " + commitField.getText()));
+        commitField.focusedProperty().addListener((obs, was, is) -> {
+            if (was && !is) {
+                status.setText("blurred " + commitField.getText());
+            }
+        });
+        TextField nextField = new TextField();
+        nextField.setId("nextField");
+
+        Button later = new Button("Later dialog");
+        later.setId("laterDialog");
+        later.setOnAction(e -> Platform.runLater(() -> showConfirm(status)));
+
+        Button alert = new Button("Alert");
+        alert.setId("openAlert");
+        alert.setOnAction(e -> {
+            Alert a = new Alert(Alert.AlertType.CONFIRMATION, "Delete 3 orders?", ButtonType.OK, ButtonType.CANCEL);
+            a.setTitle("Please confirm");
+            a.setHeaderText(null);
+            status.setText(a.showAndWait().map(b -> b == ButtonType.OK ? "alert ok" : "alert cancel").orElse("alert none"));
+        });
+
+        javafx.scene.layout.Region arrow = new javafx.scene.layout.Region();
+        arrow.getStyleClass().add("arrow-up");
+        Button up = new Button(null, arrow);
+        up.setId("upButton");
+        up.setTooltip(new Tooltip("Move up"));
+        up.setOnAction(e -> status.setText("moved up"));
+
+        Button sticky = new Button("Sticky");
+        sticky.setId("openSticky");
+        sticky.setOnAction(e -> {
+            Stage s = new Stage();
+            s.setTitle("Sticky");
+            s.setOnCloseRequest(Event::consume);
+            Button stay = new Button("Stay");
+            stay.setDefaultButton(true);
+            s.setScene(new Scene(new VBox(new Label("cannot close"), stay), 160, 80));
+            s.show();
+        });
+        Switch lights = new Switch("Lights");
+        lights.setId("lights");
+        lights.selectedProperty().addListener((obs, was, is) -> status.setText("lights=" + is));
+        // an anonymous subclass has the CSS type "TestUi$1"; the selector FlowPane must still find it
+        javafx.scene.layout.FlowPane anonymous = new javafx.scene.layout.FlowPane(new Label("anonymous pane")) {
+        };
+        // nested column header: "Full Name" over "First" and "Last"
+        TableView<String[]> people = new TableView<>();
+        people.setId("people");
+        TableColumn<String[], String> fullName = new TableColumn<>("Full Name");
+        TableColumn<String[], String> first = new TableColumn<>("First");
+        first.setCellValueFactory(c -> new SimpleStringProperty(c.getValue()[0]));
+        TableColumn<String[], String> last = new TableColumn<>("Last");
+        last.setCellValueFactory(c -> new SimpleStringProperty(c.getValue()[1]));
+        fullName.getColumns().add(first);
+        fullName.getColumns().add(last);
+        TableColumn<String[], String> city = new TableColumn<>("City");
+        city.setCellValueFactory(c -> new SimpleStringProperty(c.getValue()[2]));
+        people.getColumns().add(fullName);
+        people.getColumns().add(city);
+        people.getItems().add(new String[]{"Ada", "Lovelace", "London"});
+        people.setPrefSize(200, 60);
+        // a table without an items list, as the TableView2 of ControlsFX has when its data is switched off
+        TableView<String[]> noItems = new TableView<>();
+        noItems.setId("noItems");
+        noItems.getColumns().add(new TableColumn<>("Empty"));
+        noItems.setItems(null);
+        noItems.setPrefSize(80, 40);
+        HBox box = new HBox(commitField, nextField, later, alert, up, sticky, lights, anonymous, people, noItems);
+        box.setId("v12");
+        return box;
+    }
+
+    /** A switch like the ToggleSwitch of ControlsFX: a selectedProperty(), but neither a Toggle nor a CheckBox. */
+    public static final class Switch extends Label {
+        private final javafx.beans.property.BooleanProperty selected =
+                new javafx.beans.property.SimpleBooleanProperty(this, "selected");
+
+        public Switch(String text) {
+            super(text);
+        }
+
+        public javafx.beans.property.BooleanProperty selectedProperty() {
+            return selected;
+        }
     }
 
     static Parent build() {
@@ -350,7 +445,7 @@ public final class TestUi {
         buttons.setId("buttons");
         List<javafx.scene.Node> rows = List.of(menuBar, status, new HBox(nameLabel, name), password, buttons,
                 agree, tri, country, list, table, tree, volume, date, tabs, machines,
-                new HBox(chart, canvas, image, spinner), accordion, pages, extras(status));
+                new HBox(chart, canvas, image, spinner), accordion, pages, extras(status), v12(status));
         VBox box = new VBox();
         box.getChildren().addAll(rows);
         return box;

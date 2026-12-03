@@ -2,6 +2,8 @@ param(
     [string]$Version = "",
     [string]$Sha256 = "",
     [string]$Url = "http://127.0.0.1:8765",
+    [string]$Jar = "",
+    [string]$Java = "java",
     [string]$Token = "",
     [string]$ConfigPath = "$env:APPDATA\Claude\claude_desktop_config.json"
 )
@@ -11,7 +13,8 @@ $ErrorActionPreference = "Stop"
 if (-not $Version) {
     $Version = $FxPilotDefaultVersion
 }
-$jar = Get-FxPilotJar -Version $Version -Sha256 $Sha256
+Assert-Java11 $Java
+$jar = Resolve-FxPilotJar -Jar $Jar -Version $Version -Sha256 $Sha256
 
 $configDir = Split-Path -Parent $ConfigPath
 if ($configDir) {
@@ -35,7 +38,7 @@ if ($Token) {
 }
 
 $entry = [pscustomobject]@{
-    command = "java"
+    command = $Java
     args = @("-jar", $jar)
     env = [pscustomobject]$envMap
 }

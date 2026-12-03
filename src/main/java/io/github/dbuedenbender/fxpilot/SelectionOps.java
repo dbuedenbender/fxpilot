@@ -62,6 +62,15 @@ final class SelectionOps {
     }
 
     static void selectRows(Node node, String indices) {
+        selectRows(node, indices, false);
+    }
+
+    /**
+     * Selects the given rows. Several rows on a SINGLE selection model are rejected, because the model would
+     * silently keep only the last one; {@code force} switches the control to MULTIPLE first, which changes how
+     * the application behaves afterwards (the 1.1 behavior).
+     */
+    static void selectRows(Node node, String indices, boolean force) {
         if (indices == null || indices.isBlank()) {
             throw new FxPilotException(400, Codes.BAD_REQUEST, "indices is required");
         }
@@ -69,8 +78,7 @@ final class SelectionOps {
         if (model == null) {
             throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, Selectors.typeName(node) + " has no selection model");
         }
-        model.setSelectionMode(javafx.scene.control.SelectionMode.MULTIPLE);
-        model.clearSelection();
+        java.util.List<Integer> rows = new java.util.ArrayList<>();
         for (String part : indices.split("[,;\\s]+")) {
             if (part.isBlank()) {
                 continue;
@@ -78,11 +86,22 @@ final class SelectionOps {
             try {
                 int index = Integer.parseInt(part.trim());
                 if (index >= 0) {
-                    model.select(index);
+                    rows.add(index);
                 }
             } catch (NumberFormatException e) {
                 throw new FxPilotException(400, Codes.INVALID_NUMBER, "'" + part + "' is not a row index");
             }
+        }
+        if (rows.size() > 1 && model.getSelectionMode() != javafx.scene.control.SelectionMode.MULTIPLE) {
+            if (!force) {
+                throw new FxPilotException(400, Codes.INVALID_VALUE, Selectors.typeName(node) + " allows a single "
+                        + "selection only; select one row, or pass force=true to switch it to multiple selection");
+            }
+            model.setSelectionMode(javafx.scene.control.SelectionMode.MULTIPLE);
+        }
+        model.clearSelection();
+        for (int index : rows) {
+            model.select(index);
         }
     }
 

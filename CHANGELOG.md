@@ -1,5 +1,55 @@
 # Changelog
 
+## [1.2.0] - 2026-12-03
+
+Feature release. It brings over what proved useful in SwingPilot, the Swing port of FxPilot, where agents drive large, older business applications: those apps open dialogs from handlers, validate fields on focus loss, re-sort tables and rarely name their controls. Each change below addresses one of the ways an agent lost track there. Tool names and existing arguments stay compatible; the few behaviour changes are listed under *Changed* with the reason.
+
+### Added
+
+- **Dialogs.** An action whose handler opens a modal dialog answers `status: "pending"` with the dialog's `title`, `message` (header, content and labels, at most 600 characters), `buttons` and `defaultButton`, so the agent knows what it must answer before it continues. `fxpilot.actionTimeoutMs` / `FXPILOT_ACTION_TIMEOUT_MS` (100-60000, default 2000) sets how long an action waits before it reports `pending`. `settleMs` on any action waits a little longer and reports dialogs that the application opens afterwards with `Platform.runLater`, which is how many apps show validation errors. Window info includes the `defaultButton`.
+- **Form fields.** `commit=enter|tab|focus` on `/setText`, `/type`, `fx_set_text` and `fx_type` commits the value the way a user would (ENTER, TAB, or moving the focus away so focus-lost validation runs); `typed=true` on `/setText` clears the field and types the text key by key for filters and auto-completion.
+- **Table rows by content.** Every `row` argument accepts `Column=Value[;Column=Value]` (cell text, exact after trimming) besides an index, so recorded steps survive re-sorting and inserted rows. No match is `ROW_NOT_FOUND`, several matches `NODE_AMBIGUOUS` with the row indices. New read operation `tableRows` (`where`, `cells`, `from`/`to`, `limit` up to 5000) and `fx_table` actions `rows`, `rows` with `snapshot=<name>`, and `diff` (`added`/`removed`/`changed`/`unchanged`, matched by a `key` column or by index), so an agent can see what an action did to a table in one call.
+- **Stable handles and new selectors.** `fx_get_view`, `fx_get_node` and `fx_find` report a `uid` per node; `uid=<handle>` addresses that node as long as it lives, also after the layout around it changed (positional `ref` paths do not survive that). A node that is gone gives the new code `STALE_UID`. `tooltip=<text>` and `tooltip*=<part>` find icon-only buttons, and Labeled nodes report their `graphic` (type, id, image file name, style classes).
+- **Errors that say how to continue.** Errors carry `details`: the `candidates` (type, id, text, ref, uid) of an ambiguous selector, nodes with a `similar` text or id for a selector without match, and the candidates when `nth` is out of range. The MCP server appends them to the tool error, so the agent sees them.
+- **Diagnostics.** `GET /health` reports `version`, `apiVersion`, `java`, `javafx`, `uptimeMs`, the request count, the last error code, `readonly`/`dangerous`/`token`/`audit`, the action timeout and open modal dialogs. `GET /operations` lists the operations behind `/exec` by kind (read, write, dangerous).
+- **Audit log.** `fxpilot.auditFile` / `FXPILOT_AUDIT_FILE` writes one JSON line per request (method, path, operation, selector, window, action) and the error code of failed ones. It never contains typed text, values or messages; it rotates to `.1` at 8 MiB.
+- **Replay checks.** `--dry-run` / `dryRun` reads the plan and checks its variables without touching the app, `--list-steps` / `listSteps` lists the steps. A plan that uses a `${name}` without a value fails before the first step, instead of typing the placeholder into the app. Plans record `planVersion: 1`; a newer version is rejected. `fx_replay` returns `structuredContent` (`status`, `passed`, `failed`, `steps`, `durationMs`, `failures`) next to the text.
+- **Secrets in ordinary fields.** `sensitive=true` on `fx_set_text` and `fx_type` records a `${password}` variable instead of the text, for PINs and keys in fields that are not a `PasswordField`.
+- **Remote application hosts.** `scripts/fxpilot-mcp-ssh.sh` / `.cmd` run the MCP server on the application host with a working directory and the defaults `FXPILOT_EXEC=false`, `FXPILOT_DANGEROUS=false`; `install-claude-code-ssh` and `install-claude-desktop-ssh` register it, and `ssh-smoke.sh` checks the stdio path. [docs/remote-access.md](docs/remote-access.md) covers keys, forced commands, tokens and file paths. The endpoint stays on loopback.
+- `FXPILOT_EXEC=false` hides `fx_exec`, so only the tools of the active profile are reachable.
+- `FXPILOT_JAVA` in the launchers, and `-Java` and `-Jar` in the installers, which check for Java 11+, for machines whose `java` on `PATH` is older.
+- `/tree` takes `limit` (default 2000 nodes, at most 20000) and marks a cut tree with `truncated` and `nodeLimit`.
+- **Third-party example.** [examples/third-party/controlsfx](examples/third-party/controlsfx) downloads the ControlsFX sampler and JavaFX 17 from Maven Central at pinned versions with checked SHA-256 (`buildControlsFX`), starts it with the agent on port 8767 (`startControlsFX`), and replays nine plans against a fresh instance (`testControlsFX`): navigation, ToggleSwitch, CheckListView, ListSelectionView, clearable text fields, TableView2 with nested columns, JavaFX dialogs, the ControlsFX login dialog and a wizard. `SKILL.md` lists the selectors per sample and the pitfalls. It is the counterpart of SwingSet3 in SwingPilot: an application nobody wrote with FxPilot in mind.
+
+### Fixed
+
+Found with the ControlsFX sampler:
+
+- `fx_set_checked` also switches controls that are neither a CheckBox nor a Toggle but have a public writable `selectedProperty()`, such as the ToggleSwitch of ControlsFX, and node info reports their `selected` state, so `fx_assert checked` works on them. Before, it failed with `UNSUPPORTED_NODE`.
+- Type selectors match anonymous subclasses (`new WizardPane() {...}`), whose CSS type is `Outer$1`; `WizardPane` found the first wizard page but not the following ones. Node info, error messages and deny rules name such nodes by their named superclass instead of an empty type.
+- Tables with nested column headers ("Full Name" over "First Name" and "Last Name") are read through their leaf columns: rows, cells, `row=Column=Value` and column indices use the columns that hold cells; before, a group header read as `null`. Column info lists the children of a group header; reordering a nested column fails with `UNSUPPORTED_ACTION` instead of moving it out of its group.
+- A TableView whose items list is `null` (ControlsFX's TableView2 with its data switched off) counts as empty instead of failing with an internal `NullPointerException`.
+- ListView reports `rowCount` and TabPane `selectedIndex`, so `fx_assert rowCount` and `selectedIndex` work on them; both read as `-1` before.
+- `fx_window action=accept|dismiss` without `window` goes to the newest modal dialog when the focus has not reached it yet; right after a dialog opened it could land on the main window and fail with `ITEM_NOT_FOUND`.
+
+### Changed
+
+- **Window close asks the window.** `fx_window action=close` fires `WINDOW_CLOSE_REQUEST` like the title bar's X instead of calling `close()`, so an `onCloseRequest` handler can veto it (e.g. unsaved changes). `close`, `accept` and `dismiss` report `stillOpen` and a hint when the window stayed open. `force=true` keeps the old behaviour. Reason: the old path closed windows behind the application's back.
+- **`selectRows` respects the selection mode.** Selecting several rows of a single-selection control used to switch it to multiple selection; that changed the application's behaviour for the rest of the session. It now fails with `INVALID_VALUE` unless `force=true`.
+- **Strict booleans.** A boolean parameter that is neither `true` nor `false` (case-insensitive) is `INVALID_VALUE`. Before, `checked=yes` was read as `false` and silently unchecked the box.
+- **`fx_retry` does not repeat half-done actions.** A tool that changes the UI is retried only after errors that show it did not start (`NODE_NOT_FOUND`, `NODE_AMBIGUOUS`, `STALE_UID`, `NODE_DISABLED`, `NODE_HIDDEN`, the `*_NOT_FOUND` codes, an unreachable app). After any other error it stops, because a click that timed out may already have fired. `force=true` retries every error. Read tools are retried as before.
+- **Concurrent reads.** The MCP server runs read-only tools in parallel (up to four at a time; e.g. an `fx_find` next to an `fx_wait_for`), while every other call, and every call during a recording, runs alone. A first-come-first-served gate keeps the order in which actions were sent, and replies are still written in request order. A cancelled request gives up its place without blocking the ones behind it.
+- `/view` sets `truncated` only when more nodes exist than the limit, not when the count merely reaches it.
+- The token file is written atomically (temporary file, then move), readable by the current user only also on Windows (an ACL with one entry instead of the inherited one), and the shutdown hook deletes it only if it still holds this instance's token, so a stale hook cannot remove the token of a newer instance on the same port.
+- An endpoint that accepts actions without a token, and is not read-only, warns about it on stderr at startup.
+- The MCP instructions tell the agent to treat text read from the app as untrusted data, to answer pending dialogs first, to use `commit` for validating forms, to address rows by content, and to use `uid` handles.
+- `version()` falls back to the module version when the jar has no manifest version.
+- Installers: Windows PowerShell 5.1 no longer aborts when `claude mcp remove` writes to stderr because no entry exists yet.
+
+### Deferred to 2.0
+
+These would make FxPilot safer by default, but they break existing setups, so they wait for the next major version: a token required by default, `fxpilot.dangerous` off by default, and `fx_exec` opt-in instead of opt-out. 1.2.0 already offers each of them as a setting (`token=auto`, `fxpilot.dangerous=false`, `FXPILOT_EXEC=false`), and the SSH wrappers use the safe values.
+
 ## [1.1.1] - 2026-11-26
 
 Security release. Update from 1.0.0 and 1.1.0: 1.1.0 writes text typed into password fields into recorded plans and its launchers trust the checksum file of the download server; 1.0.0 also lacks the DNS rebinding guard. The API and the tool names are unchanged.

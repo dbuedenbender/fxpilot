@@ -34,7 +34,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Local HTTP endpoint that lets an FxPilot client (the FxPilot MCP server) inspect and drive
@@ -49,9 +51,13 @@ import java.util.function.Consumer;
  * rebinding. If {@code fxpilot.token} / {@code FXPILOT_TOKEN} is set, every request must send it in the
  * {@code X-FxPilot-Token} header; {@code auto} generates one and writes it to a per-user token file
  * (see {@link TokenFile}). {@link #setNotes(String)} or {@code -Dfxpilot.notes=...} publish
- * application-specific hints (e.g. dangerous buttons) via /health.
+ * application-specific hints (e.g. dangerous buttons) via /health. {@code fxpilot.auditFile} writes a JSONL
+ * audit trail of write requests (see {@link AuditLog}).
  */
 public final class FxPilotServer {
+
+    /** Version of the HTTP API: additive changes keep it, breaking changes raise it. */
+    static final String API_VERSION = "1";
 
     private static FxPilotServer instance;
     private static volatile String notes;
@@ -66,11 +72,17 @@ public final class FxPilotServer {
     private final String token;
     private final boolean tokenFile;
     private final boolean readOnly;
+    private final AuditLog audit;
+    private final long startedAt = System.currentTimeMillis();
+    private final AtomicLong requests = new AtomicLong();
+    private volatile String lastErrorCode;
 
     private FxPilotServer(int port, String token) throws IOException {
         this.tokenFile = TokenFile.AUTO.equalsIgnoreCase(token == null ? "" : token.trim());
         this.token = tokenFile ? TokenFile.generate() : token;
-        this.readOnly = Boolean.parseBoolean(config("fxpilot.readonly", "FXPILOT_READONLY"));
+        String ro = config("fxpilot.readonly", "FXPILOT_READONLY");
+        this.readOnly = ro != null && Boolean.parseBoolean(ro.trim());
+        this.audit = new AuditLog(config("fxpilot.auditFile", "FXPILOT_AUDIT_FILE"));
         this.server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
         // bounded: UI work is serialized on the FX thread anyway, and a client must not create threads without limit
         ThreadPoolExecutor pool = new ThreadPoolExecutor(MAX_HTTP_THREADS, MAX_HTTP_THREADS, 30, TimeUnit.SECONDS,
@@ -138,11 +150,14 @@ public final class FxPilotServer {
             int bound = instance.server.getAddress().getPort();
             if (instance.tokenFile) {
                 System.err.println("[fxpilot] token written to " + TokenFile.write(bound, instance.token));
-                // agent mode never calls stop(), so the token file goes away when the JVM ends
-                Thread cleanup = new Thread(() -> TokenFile.delete(bound), "fxpilot-token-cleanup");
+                // agent mode never calls stop(), so the token file goes away when the JVM ends; only this
+                // server's own file, so a late hook of an older JVM cannot remove the token of a newer one
+                String own = instance.token;
+                Thread cleanup = new Thread(() -> TokenFile.deleteIfOwned(bound, own), "fxpilot-token-cleanup");
                 Runtime.getRuntime().addShutdownHook(cleanup);
                 instance.tokenCleanup = cleanup;
             }
+            instance.warnIfOpen();
             System.err.println("[fxpilot] listening on http://127.0.0.1:" + bound);
         } catch (IOException | IllegalArgumentException e) {
             if (instance != null) {
@@ -154,12 +169,20 @@ public final class FxPilotServer {
         }
     }
 
+    /** Without a token and outside read-only mode any local process of any user can drive the UI. */
+    private void warnIfOpen() {
+        if ((token == null || token.isEmpty()) && !readOnly) {
+            System.err.println("[fxpilot] WARNING: no token; any local process can drive the UI. "
+                    + "Start with token=auto (agent) or -Dfxpilot.token=auto, or use fxpilot.readonly=true.");
+        }
+    }
+
     public static synchronized boolean isRunning() {
         return instance != null;
     }
 
     /** Bound port, or -1 if the endpoint is not running. Used by tests. */
-    static int port() {
+    static synchronized int port() {
         FxPilotServer s = instance;
         return s == null ? -1 : s.server.getAddress().getPort();
     }
@@ -172,7 +195,7 @@ public final class FxPilotServer {
     public static synchronized void stop() {
         if (instance != null) {
             if (instance.tokenFile) {
-                TokenFile.delete(instance.server.getAddress().getPort());
+                TokenFile.deleteIfOwned(instance.server.getAddress().getPort(), instance.token);
             }
             if (instance.tokenCleanup != null) {
                 try {
@@ -208,53 +231,58 @@ public final class FxPilotServer {
     // ---------------------------------------------------------------- HTTP
 
     private void handle(HttpExchange ex) throws IOException {
+        requests.incrementAndGet();
+        String path = ex.getRequestURI().getPath();
         try {
             if (!fromLoopbackClient(ex) || !authorized(ex)) {
                 return;
             }
             String method = ex.getRequestMethod();
             if (!"GET".equalsIgnoreCase(method) && !"POST".equalsIgnoreCase(method)) {
-                sendJson(ex, 405, error(Codes.METHOD_NOT_ALLOWED, "only GET and POST are supported"));
+                sendJson(ex, 405, error(Codes.METHOD_NOT_ALLOWED, "only GET and POST are supported", null));
                 return;
             }
             if (readOnly && isPost(ex)) {
-                sendJson(ex, 403, error(Codes.READ_ONLY, "Endpoint is read-only (fxpilot.readonly=true)"));
+                failed(path, Codes.READ_ONLY);
+                sendJson(ex, 403, error(Codes.READ_ONLY, "Endpoint is read-only (fxpilot.readonly=true)", null));
                 return;
             }
             Map<String, String> p = params(ex);
-            String path = ex.getRequestURI().getPath();
+            if (isPost(ex)) {
+                audit.request(method.toUpperCase(Locale.ROOT), path, p);
+            }
             switch (path) {
                 case "/":
                 case "/health":
-                    sendJson(ex, 200, FxThread.query(FxPilotServer::health));
+                    sendJson(ex, 200, FxThread.query(this::health));
+                    break;
+                case "/operations":
+                    sendJson(ex, 200, operations());
                     break;
                 case "/windows":
                     sendJson(ex, 200, FxThread.query(NodeInfo::listWindows));
                     break;
                 case "/tree":
-                    boolean full = Boolean.parseBoolean(p.get("full"));
-                    int maxDepth = p.containsKey("maxDepth")
-                            ? Math.max(1, Math.min(200, Integer.parseInt(p.get("maxDepth")))) : 50;
+                    boolean full = Params.bool(p, "full");
+                    int maxDepth = Params.clamped(p, "maxDepth", 50, 1, 200);
+                    int treeLimit = Params.clamped(p, "limit", NodeInfo.DEFAULT_TREE_LIMIT, 1, 20_000);
                     sendJson(ex, 200, FxThread.query(() -> {
                         Node root = p.containsKey("selector")
                                 ? Selectors.find(p.get("selector"), p.get("within"), p.get("nth"))
                                 : Selectors.window(p.get("window")).getScene().getRoot();
-                        return NodeInfo.tree(root, full, 0, maxDepth);
+                        return NodeInfo.treeLimited(root, full, maxDepth, treeLimit);
                     }));
                     break;
                 case "/node":
                     sendJson(ex, 200, FxThread.query(() -> NodeInfo.info(Selectors.find(p.get("selector"), p.get("within"), p.get("nth")))));
                     break;
                 case "/matches":
-                    int limit = p.containsKey("limit")
-                            ? Math.max(1, Math.min(200, Integer.parseInt(p.get("limit")))) : 20;
+                    int limit = Params.clamped(p, "limit", 20, 1, 200);
                     sendJson(ex, 200, FxThread.query(() -> Selectors.matches(p.get("selector"), p.get("within"), limit)));
                     break;
                 case "/view":
-                    int viewDepth = p.containsKey("maxDepth")
-                            ? Math.max(1, Math.min(200, Integer.parseInt(p.get("maxDepth")))) : 50;
-                    int viewLimit = p.containsKey("limit")
-                            ? Math.max(1, Math.min(500, Integer.parseInt(p.get("limit")))) : 200;
+                    int viewDepth = Params.clamped(p, "maxDepth", 50, 1, 200);
+                    int viewLimit = Params.clamped(p, "limit", 200, 1, 500);
                     sendJson(ex, 200, FxThread.query(() ->
                             NodeInfo.view(Selectors.window(p.get("window")), viewDepth, viewLimit)));
                     break;
@@ -266,49 +294,53 @@ public final class FxPilotServer {
                     if (op.kind == Operations.Kind.DANGEROUS) {
                         Policy.requireDangerous("operation '" + op.name + "'");
                     }
-                    sendJson(ex, 200, op.handler.apply(p));
+                    sendJson(ex, 200, op.kind == Operations.Kind.READ ? op.handler.apply(p)
+                            : Settle.apply(p, () -> op.handler.apply(p)));
                     break;
                 case "/click":
                     requirePost(ex);
-                    sendJson(ex, 200, InputOps.click(p));
+                    sendJson(ex, 200, Settle.apply(p, () -> InputOps.click(p)));
                     break;
                 case "/hover":
                     requirePost(ex);
-                    sendJson(ex, 200, action(p, Actions::hover));
+                    sendJson(ex, 200, settled(p, Actions::hover));
                     break;
                 case "/setText":
                     requirePost(ex);
                     String text = required(p, "text");
-                    sendJson(ex, 200, action(p, n -> Actions.setText(n, text)));
+                    Actions.Commit commit = Actions.Commit.parse(p.get("commit"));
+                    boolean typedText = Params.bool(p, "typed");
+                    sendJson(ex, 200, settled(p, n -> Actions.setText(n, text, commit, typedText)));
                     break;
                 case "/type":
                     requirePost(ex);
                     String typed = required(p, "text");
-                    sendJson(ex, 200, action(p, n -> Actions.type(n, typed)));
+                    Actions.Commit typeCommit = Actions.Commit.parse(p.get("commit"));
+                    sendJson(ex, 200, settled(p, n -> Actions.type(n, typed, typeCommit)));
                     break;
                 case "/key":
                     requirePost(ex);
-                    sendJson(ex, 200, InputOps.pressKey(p));
+                    sendJson(ex, 200, Settle.apply(p, () -> InputOps.pressKey(p)));
                     break;
                 case "/select":
                     requirePost(ex);
-                    sendJson(ex, 200, action(p, n -> Actions.select(n, p.get("value"), p.get("index"))));
+                    sendJson(ex, 200, settled(p, n -> Actions.select(n, p.get("value"), p.get("index"))));
                     break;
                 case "/value":
                     requirePost(ex);
                     String value = required(p, "value");
-                    sendJson(ex, 200, action(p, n -> Actions.setValue(n, value)));
+                    sendJson(ex, 200, settled(p, n -> Actions.setValue(n, value)));
                     break;
                 case "/expand":
                     requirePost(ex);
-                    boolean expanded = !p.containsKey("expanded") || Boolean.parseBoolean(p.get("expanded"));
-                    sendJson(ex, 200, FxThread.interact(() -> Actions.setExpanded(
-                            Selectors.find(p.get("selector"), p.get("within"), p.get("nth")), p.get("value"), p.get("index"), expanded)));
+                    boolean expanded = Params.bool(p, "expanded", true);
+                    sendJson(ex, 200, Settle.apply(p, () -> FxThread.interact(() -> Actions.setExpanded(
+                            Selectors.find(p.get("selector"), p.get("within"), p.get("nth")), p.get("value"), p.get("index"), expanded))));
                     break;
                 case "/check":
                     requirePost(ex);
-                    boolean checked = Boolean.parseBoolean(required(p, "checked"));
-                    sendJson(ex, 200, action(p, n -> Actions.setChecked(n, checked)));
+                    boolean checked = Params.boolValue("checked", required(p, "checked"));
+                    sendJson(ex, 200, settled(p, n -> Actions.setChecked(n, checked)));
                     break;
                 case "/scroll":
                     requirePost(ex);
@@ -318,7 +350,8 @@ public final class FxPilotServer {
                 case "/menu":
                     requirePost(ex);
                     String menu = required(p, "menu");
-                    sendJson(ex, 200, FxThread.actionMenu(p.get("selector"), p.get("within"), p.get("nth"), menu, p.get("item")));
+                    sendJson(ex, 200, Settle.apply(p, () ->
+                            FxThread.actionMenu(p.get("selector"), p.get("within"), p.get("nth"), menu, p.get("item"))));
                     break;
                 case "/robotClick":
                     requirePost(ex);
@@ -362,24 +395,46 @@ public final class FxPilotServer {
                     }
                     break;
                 default:
-                    sendJson(ex, 404, error(Codes.UNKNOWN_ENDPOINT, "unknown endpoint " + path));
+                    sendJson(ex, 404, error(Codes.UNKNOWN_ENDPOINT, "unknown endpoint " + path, null));
             }
         } catch (FxPilotException e) {
-            sendError(ex, e.status, e.code, e.getMessage());
+            failed(path, e.code);
+            sendError(ex, e.status, e.code, e.getMessage(), e.details);
         } catch (NumberFormatException e) {
-            sendError(ex, 400, Codes.INVALID_NUMBER, "invalid number: " + e.getMessage());
+            failed(path, Codes.INVALID_NUMBER);
+            sendError(ex, 400, Codes.INVALID_NUMBER, "invalid number: " + e.getMessage(), null);
         } catch (Exception | LinkageError | StackOverflowError e) {
             // an Error would otherwise close the connection without any response
-            sendError(ex, 500, Codes.INTERNAL_ERROR, e.toString());
+            failed(path, Codes.INTERNAL_ERROR);
+            sendError(ex, 500, Codes.INTERNAL_ERROR, e.toString(), null);
         } finally {
             ex.close();
         }
     }
 
-    private static Map<String, Object> health() {
+    private void failed(String path, String code) {
+        lastErrorCode = code;
+        audit.error(path, code);
+    }
+
+    private Map<String, Object> health() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("status", "ok");
+        m.put("version", version());
+        m.put("apiVersion", API_VERSION);
+        m.put("java", System.getProperty("java.version"));
         m.put("javafx", System.getProperty("javafx.runtime.version", System.getProperty("javafx.version")));
+        m.put("uptimeMs", System.currentTimeMillis() - startedAt);
+        m.put("requests", requests.get());
+        m.put("readonly", readOnly);
+        m.put("dangerous", Policy.dangerousAllowed());
+        m.put("token", token != null && !token.isEmpty());
+        m.put("audit", audit.enabled());
+        m.put("actionTimeoutMs", FxThread.actionTimeoutMs());
+        String lastError = lastErrorCode;
+        if (lastError != null) {
+            m.put("lastError", lastError);
+        }
         List<String> titles = new ArrayList<>();
         for (Window win : Selectors.windows()) {
             if (win instanceof Stage && ((Stage) win).getTitle() != null) {
@@ -388,11 +443,35 @@ public final class FxPilotServer {
         }
         m.put("windows", Selectors.windows().size());
         m.put("titles", titles);
+        List<Map<String, Object>> dialogs = Dialogs.modalDialogs(Set.of());
+        if (!dialogs.isEmpty()) {
+            m.put("dialogs", dialogs);
+        }
         String n = notes != null ? notes : System.getProperty("fxpilot.notes");
         if (n != null && !n.isBlank()) {
             m.put("notes", n);
         }
         return m;
+    }
+
+    /** The operations behind /exec by kind, so clients do not have to hardcode which ones need POST. */
+    static Map<String, Object> operations() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("read", Operations.names(Operations.Kind.READ));
+        m.put("write", Operations.names(Operations.Kind.WRITE));
+        m.put("dangerous", Operations.names(Operations.Kind.DANGEROUS));
+        return m;
+    }
+
+    /** Implementation-Version from the jar manifest, else the module version, else "dev". */
+    static String version() {
+        Package pkg = FxPilotServer.class.getPackage();
+        String v = pkg == null ? null : pkg.getImplementationVersion();
+        if (v == null || v.isBlank()) {
+            v = FxPilotServer.class.getModule().getDescriptor() == null ? null
+                    : FxPilotServer.class.getModule().getDescriptor().rawVersion().orElse(null);
+        }
+        return v == null || v.isBlank() ? "dev" : v;
     }
 
     /**
@@ -406,11 +485,11 @@ public final class FxPilotServer {
         String host = ex.getRequestHeaders().getFirst("Host");
         if (!isLoopbackHost(host, port)) {
             sendJson(ex, 403, error(Codes.HOST_REJECTED, "Host header '" + host + "' does not name this endpoint; "
-                    + "use http://127.0.0.1:" + port));
+                    + "use http://127.0.0.1:" + port, null));
             return false;
         }
         if (ex.getRequestHeaders().containsKey("Origin")) {
-            sendJson(ex, 403, error(Codes.ORIGIN_REJECTED, "requests from web pages (Origin header) are not accepted"));
+            sendJson(ex, 403, error(Codes.ORIGIN_REJECTED, "requests from web pages (Origin header) are not accepted", null));
             return false;
         }
         return true;
@@ -434,14 +513,14 @@ public final class FxPilotServer {
             String given = ex.getRequestHeaders().getFirst("X-FxPilot-Token");
             if (given == null || !MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8),
                     token.getBytes(StandardCharsets.UTF_8))) {
-                sendJson(ex, 401, error(Codes.UNAUTHORIZED, "missing or wrong X-FxPilot-Token"));
+                sendJson(ex, 401, error(Codes.UNAUTHORIZED, "missing or wrong X-FxPilot-Token", null));
                 return false;
             }
             return true;
         }
         if (isPost(ex) && ex.getRequestHeaders().getFirst("X-FxPilot-Client") == null) {
             sendJson(ex, 403, error(Codes.FORBIDDEN, "POST requires the header X-FxPilot-Client. It stops browser pages from "
-                    + "triggering actions on the local endpoint; the FxPilot MCP server sends it automatically."));
+                    + "triggering actions on the local endpoint; the FxPilot MCP server sends it automatically.", null));
             return false;
         }
         return true;
@@ -458,9 +537,9 @@ public final class FxPilotServer {
     }
 
     /** Sends an error response unless the headers were already sent (e.g. a screenshot failed while streaming). */
-    private static void sendError(HttpExchange ex, int status, String code, String message) {
+    private static void sendError(HttpExchange ex, int status, String code, String message, Map<String, Object> details) {
         try {
-            sendJson(ex, status, error(code, message));
+            sendJson(ex, status, error(code, message, details));
         } catch (IOException | RuntimeException ignored) {
             // response already started, nothing left to report
         }
@@ -468,8 +547,13 @@ public final class FxPilotServer {
 
     private static Map<String, Object> action(Map<String, String> p, Consumer<Node> action) {
         return FxThread.action(p.get("selector"), p.get("within"), p.get("nth"),
-                Boolean.parseBoolean(p.get("requireVisible")),
-                Boolean.parseBoolean(p.get("requireEnabled")), action);
+                Params.bool(p, "requireVisible"), Params.bool(p, "requireEnabled"), action);
+    }
+
+    /** {@link #action} with {@code settleMs}. */
+    private static Map<String, Object> settled(Map<String, String> p, Consumer<Node> consumer) {
+        Supplier<Map<String, Object>> run = () -> action(p, consumer);
+        return Settle.apply(p, run);
     }
 
     private static String required(Map<String, String> p, String name) {
@@ -480,10 +564,13 @@ public final class FxPilotServer {
         return v;
     }
 
-    private static Map<String, Object> error(String code, String message) {
+    private static Map<String, Object> error(String code, String message, Map<String, Object> details) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("error", message);
         m.put("code", code);
+        if (details != null && !details.isEmpty()) {
+            m.put("details", details);
+        }
         return m;
     }
 

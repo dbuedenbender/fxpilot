@@ -95,6 +95,8 @@ final class Selectors {
         if (s.startsWith("text=") || s.startsWith("text*=") || s.startsWith("id=")
                 || s.startsWith("accessible=") || s.startsWith("accessible*=")
                 || s.startsWith("label=") || s.startsWith("label*=")
+                || s.startsWith("tooltip=") || s.startsWith("tooltip*=")
+                || s.startsWith("uid=")
                 || s.startsWith("ref=") || s.startsWith("path=")) {
             return s;
         }
@@ -158,6 +160,18 @@ final class Selectors {
             }
         }
         String sel = normalize(selector);
+        if (sel.startsWith("uid=")) {
+            return byUid(sel.substring(4), roots);
+        }
+        boolean byTooltip = sel.startsWith("tooltip=") || sel.startsWith("tooltip*=");
+        if (byTooltip) {
+            List<Node> found = new ArrayList<>();
+            boolean tooltipContains = sel.startsWith("tooltip*=");
+            for (Node root : roots) {
+                collectByTooltip(root, sel.substring(sel.indexOf('=') + 1), tooltipContains, found);
+            }
+            return preferVisible(found);
+        }
         boolean byRole = sel.startsWith("role=");
         boolean byId = sel.startsWith("id=");
         String exactId = byId ? parseIdSelector(sel.substring(3)).id : null;
@@ -193,11 +207,17 @@ final class Selectors {
                     throw new FxPilotException(400, Codes.INVALID_SELECTOR, "Selector '" + selector + "' is incomplete");
                 }
                 try {
-                    Node first = root.lookup(sel);
-                    if (first != null) {
-                        found.add(first);
+                    if (sel.matches("[A-Z][A-Za-z0-9_]*") && hasAnonymous(root, sel)) {
+                        // An anonymous subclass ("new WizardPane() {...}") has the CSS type "Outer$1", so
+                        // lookupAll misses it; walk the tree and let it count as its named superclass.
+                        collectByType(root, sel, found);
+                    } else {
+                        Node first = root.lookup(sel);
+                        if (first != null) {
+                            found.add(first);
+                        }
+                        found.addAll(root.lookupAll(sel));
                     }
-                    found.addAll(root.lookupAll(sel));
                 } catch (RuntimeException e) {
                     // JavaFX's CSS parser throws on malformed selectors instead of reporting them
                     throw new FxPilotException(400, Codes.INVALID_SELECTOR, "Selector '" + selector + "' is not valid CSS: " + e);
@@ -241,10 +261,55 @@ final class Selectors {
         }
     }
 
+    /**
+     * A node by its session handle. It must still be part of a showing window and, with {@code within}, lie below
+     * that scope; a node that was removed from the scene counts as stale.
+     */
+    private static List<Node> byUid(String uid, List<Node> roots) {
+        Node node = NodeRegistry.find(uid);
+        if (node.getScene() == null || node.getScene().getWindow() == null || !node.getScene().getWindow().isShowing()) {
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("uid", uid.trim());
+            details.put("hint", "The node is no longer part of a showing window. Fetch the view again.");
+            throw new FxPilotException(404, Codes.STALE_UID, "Node uid '" + uid.trim() + "' is no longer shown", details);
+        }
+        for (Node root : roots) {
+            for (Node n = node; n != null; n = n.getParent()) {
+                if (n == root) {
+                    return new ArrayList<>(List.of(node));
+                }
+            }
+        }
+        return new ArrayList<>();
+    }
+
+    private static void collectByTooltip(Node node, String needle, boolean contains, List<Node> out) {
+        if (node instanceof Control && ((Control) node).getTooltip() != null) {
+            String text = ((Control) node).getTooltip().getText();
+            if (text != null && (contains ? text.contains(needle) : text.equals(needle))) {
+                out.add(node);
+            }
+        }
+        if (node instanceof Parent) {
+            for (Node child : ((Parent) node).getChildrenUnmodifiable()) {
+                collectByTooltip(child, needle, contains, out);
+            }
+        }
+    }
+
     /** Picks the nth match (0-based, "last" allowed) and reports a helpful error when there is none. */
     static Node pickMatch(String selector, List<Node> all, String nth) {
         if (all.isEmpty()) {
-            throw new FxPilotException(404, Codes.NODE_NOT_FOUND, "No node matches selector '" + selector + "'");
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("selector", selector);
+            details.put("matches", 0);
+            List<Node> similar = similar(selector);
+            if (!similar.isEmpty()) {
+                details.put("similar", candidates(similar, 5));
+            }
+            details.put("hint", "Call fx_get_view or fx_find to list the nodes of the window; selectors are case-sensitive.");
+            throw new FxPilotException(404, Codes.NODE_NOT_FOUND, "No node matches selector '" + selector + "'"
+                    + (similar.isEmpty() ? "" : ". Similar: " + describe(similar, 5)), details);
         }
         int index = 0;
         if (nth != null && !nth.isBlank()) {
@@ -263,10 +328,102 @@ final class Selectors {
             }
         }
         if (index >= all.size()) {
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("selector", selector);
+            details.put("nth", nth);
+            details.put("matches", all.size());
+            details.put("candidates", candidates(all, 5));
+            details.put("hint", "Use nth=<index> within 0.." + (all.size() - 1) + " or a more specific selector.");
             throw new FxPilotException(404, Codes.NODE_NOT_FOUND, "nth=" + nth + " but selector '" + selector
-                    + "' has only " + all.size() + " match(es): " + describe(all, 5));
+                    + "' has only " + all.size() + " match(es): " + describe(all, 5), details);
         }
         return all.get(index);
+    }
+
+    /** Structured candidates for error details: type, fx:id, text (never of a PasswordField), ref and uid. */
+    static List<Map<String, Object>> candidates(List<Node> nodes, int max) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (int i = 0; i < nodes.size() && i < max; i++) {
+            Node n = nodes.get(i);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("type", typeName(n));
+            if (n.getId() != null) {
+                m.put("id", n.getId());
+            }
+            String text = visibleText(n);
+            if (text != null && !text.isEmpty()) {
+                m.put("text", text.length() > 60 ? text.substring(0, 60) + "..." : text);
+            }
+            m.put("ref", nodePath(n));
+            m.put("uid", NodeRegistry.uid(n));
+            out.add(m);
+        }
+        return out;
+    }
+
+    /**
+     * Nodes that a selector without matches probably meant: the same text or fx:id ignoring case, or containing
+     * it. Only for the text-like and id selectors, where a typo or a changed label is the usual cause.
+     */
+    static List<Node> similar(String selector) {
+        String sel;
+        try {
+            sel = normalize(selector);
+        } catch (FxPilotException e) {
+            return List.of();
+        }
+        String needle;
+        boolean byId;
+        if (sel.startsWith("text=") || sel.startsWith("text*=")) {
+            needle = sel.substring(sel.indexOf('=') + 1);
+            byId = false;
+        } else if (sel.startsWith("id=")) {
+            needle = parseIdSelector(sel.substring(3)).id;
+            byId = true;
+        } else if (sel.matches("#[A-Za-z_][A-Za-z0-9_\\-]*")) {
+            needle = sel.substring(1);
+            byId = true;
+        } else {
+            return List.of();
+        }
+        String lower = needle.trim().toLowerCase(Locale.ROOT);
+        if (lower.isEmpty()) {
+            return List.of();
+        }
+        List<Node> out = new ArrayList<>();
+        for (Window w : windows()) {
+            collectSimilar(w.getScene().getRoot(), lower, byId, out);
+        }
+        return preferVisible(out);
+    }
+
+    private static void collectSimilar(Node node, String lower, boolean byId, List<Node> out) {
+        if (out.size() >= 20) {
+            return;
+        }
+        String actual = byId ? node.getId() : visibleText(node);
+        if (actual != null && !actual.isEmpty()) {
+            String a = actual.trim().toLowerCase(Locale.ROOT);
+            if (a.equals(lower) || a.contains(lower) || (lower.length() >= 4 && lower.contains(a) && a.length() >= 4)) {
+                out.add(node);
+            }
+        }
+        if (node instanceof Parent) {
+            for (Node child : ((Parent) node).getChildrenUnmodifiable()) {
+                collectSimilar(child, lower, byId, out);
+            }
+        }
+    }
+
+    /** Label or input text as the user sees it; null for PasswordFields and nodes without text. */
+    private static String visibleText(Node n) {
+        if (n instanceof PasswordField) {
+            return null;
+        }
+        if (n instanceof Labeled) {
+            return ((Labeled) n).getText();
+        }
+        return n instanceof TextInputControl ? ((TextInputControl) n).getText() : null;
     }
 
     private static void collectByRole(Node node, String role, List<Node> out) {
@@ -444,6 +601,34 @@ final class Selectors {
         }
     }
 
+    /** True when the subtree holds a node of an anonymous class whose named superclass is {@code type}. */
+    private static boolean hasAnonymous(Node node, String type) {
+        if (node.getClass().isAnonymousClass() && typeName(node).equals(type)) {
+            return true;
+        }
+        if (node instanceof Parent) {
+            for (Node child : ((Parent) node).getChildrenUnmodifiable()) {
+                if (hasAnonymous(child, type)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Nodes whose CSS type is {@code type}, or anonymous subclasses of it, in document order. */
+    private static void collectByType(Node node, String type, List<Node> out) {
+        if (type.equals(node.getTypeSelector())
+                || node.getClass().isAnonymousClass() && typeName(node).equals(type)) {
+            out.add(node);
+        }
+        if (node instanceof Parent) {
+            for (Node child : ((Parent) node).getChildrenUnmodifiable()) {
+                collectByType(child, type, out);
+            }
+        }
+    }
+
     static String typeName(Node node) {
         Class<?> type = node.getClass();
         while (type.getSimpleName().isEmpty() && type.getSuperclass() != null) {
@@ -483,7 +668,7 @@ final class Selectors {
             if (sb.length() > 0) {
                 sb.append(", ");
             }
-            sb.append(n.getClass().getSimpleName());
+            sb.append(typeName(n));
             if (n.getId() != null) {
                 sb.append('#').append(n.getId());
             }
