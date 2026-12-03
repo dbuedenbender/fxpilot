@@ -48,7 +48,7 @@ They use these variables:
 | `FXPILOT_TOOLS` | `standard` | Tool profile (`core`, `standard` or `all`). |
 | `FXPILOT_EXEC` | `false` | The remote wrapper hides the raw `fx_exec` tool unless this is set to `true`. |
 | `FXPILOT_DANGEROUS` | `false` | The remote wrapper hides JavaScript, reflective setters and window closing, and confines file tools to the working directory, unless this is set to `true`. |
-| `FXPILOT_TOKEN` | unset | Static token when the application does not use `fxpilot.token=auto`. |
+| `FXPILOT_TOKEN` | unset | Static token when the application uses `fxpilot.token=<secret>` instead of the generated default. |
 | `FXPILOT_TOKEN_DIR` | per-user default | Directory of the token file when the application uses a custom `fxpilot.tokenDir`. |
 
 A minimal wrapper invocation looks like this:
@@ -165,13 +165,13 @@ Use a different `-Name` per host to drive several machines from one client.
 
 The endpoint token remains part of authentication; SSH does not replace it.
 
-- **Application and MCP server run as the same OS user:** start the application with `fxpilot.token=auto`. The
-  MCP server reads the per-user token file and picks up a new token when the application restarts.
+- **Application and MCP server run as the same OS user:** leave `fxpilot.token` unset (the default is
+  `auto`). The MCP server reads the per-user token file and picks up a new token when the application restarts.
 - **Different OS users:** use a static token on both sides, or a shared `fxpilot.tokenDir` with
   `FXPILOT_TOKEN_DIR`. The token file is created readable by the current user only (POSIX permissions or a
   Windows ACL), so group access needs an explicit ACL change; a static token is usually simpler.
-- **No token:** the endpoint accepts POSTs with only the `X-FxPilot-Client` header and warns about it on
-  stderr. Do not use that mode for remote access.
+- **No token:** `token=none` turns authentication off; the endpoint then accepts POSTs with only the
+  `X-FxPilot-Client` header and warns about it on stderr. Do not use that mode for remote access.
 
 Keep the token out of the SSH command line: process lists, shell history and logs may record it. Put it in the
 remote wrapper, a file with owner-only permissions, or the remote user's service environment. `FXPILOT_TOKEN`

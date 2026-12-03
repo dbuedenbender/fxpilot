@@ -144,7 +144,59 @@ public final class TestUi {
             status.setText("note " + e.getNewValue());
         });
         notes.getColumns().add(note);
-        notes.getItems().add(new String[]{"old"});
+        // A cell editor made of a field and a lookup button, for fx_table action=lookup.
+        TableColumn<String[], String> pick = new TableColumn<>("Pick");
+        pick.setCellValueFactory(c -> new SimpleStringProperty(c.getValue()[1]));
+        pick.setCellFactory(col -> new TableCell<String[], String>() {
+            private final TextField field = new TextField();
+            private final Button lookup = new Button("...");
+            private final HBox box = new HBox(4, field, lookup);
+
+            {
+                lookup.setId("pickLookup");
+                lookup.setOnAction(e -> {
+                    String value = "picked-" + getIndex();
+                    field.setText(value);
+                    commitEdit(value);
+                });
+            }
+
+            @Override
+            public void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                    setGraphic(null);
+                } else if (isEditing()) {
+                    setText(null);
+                    setGraphic(box);
+                } else {
+                    setText(item);
+                    setGraphic(null);
+                }
+            }
+
+            @Override
+            public void startEdit() {
+                super.startEdit();
+                field.setText(getItem());
+                setText(null);
+                setGraphic(box);
+            }
+
+            @Override
+            public void cancelEdit() {
+                super.cancelEdit();
+                setText(getItem());
+                setGraphic(null);
+            }
+        });
+        pick.setOnEditCommit(e -> {
+            e.getRowValue()[1] = e.getNewValue();
+            status.setText("pick " + e.getNewValue());
+        });
+        notes.getColumns().add(pick);
+        notes.getItems().add(new String[]{"old", ""});
         notes.setPrefHeight(90);
 
         Button german = new Button("German dialog");

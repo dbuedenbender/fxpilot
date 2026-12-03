@@ -36,7 +36,7 @@ abstract class UiTestBase {
     }
 
     String token() {
-        return null;
+        return "none";
     }
 
     @AfterEach

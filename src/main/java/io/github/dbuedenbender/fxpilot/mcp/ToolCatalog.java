@@ -479,8 +479,11 @@ final class ToolCatalog {
                         "force", "boolean", "rows: switch a single-selection control to multiple selection"),
                 "selector", "action"));
         Map<String, Object> table = props("selector", "string", "Table control", "action", "string",
-                "rows, diff, cell, edit, cellSet, sort, column, select, scroll",
+                "rows, diff, cell, click, lookup, edit, cellSet, sort, column, select, scroll",
                 "column", "string", "Column text or index", "value", "string", "Value",
+                "clicks", "integer", "click: 1 (default) to select, 2 to start the cell editor, up to 3",
+                "button", "string", "click: PRIMARY (default), SECONDARY or MIDDLE",
+                "buttonIndex", "integer", "lookup: index of the button in the cell editor (default 0)",
                 "order", "string", "ASCENDING or DESCENDING",
                 "where", "string", "rows: report the indices of rows matching Column=Value[;Column=Value] as 'matches'",
                 "cells", "boolean", "rows: also return the cells of each row as a list",
@@ -495,8 +498,10 @@ final class ToolCatalog {
         t.add(tool("fx_table", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.table(a, base),
                 "TableView/TreeTableView operations: rows (read rows, optionally filtered or as a snapshot), diff "
-                + "(added/removed/changed rows since a snapshot), cell read, edit, cellSet, sort, column, select or scroll. "
-                + "Address rows by content (row=Order=4711) when the app sorts or inserts rows.",
+                + "(added/removed/changed rows since a snapshot), cell read, click, lookup, edit, cellSet, sort, "
+                + "column, select or scroll. click sends real mouse events into a cell (double click starts the "
+                + "editor and names it); lookup opens a cell editor that has a lookup button. Address rows by "
+                + "content (row=Order=4711) when the app sorts or inserts rows.",
                 table, "selector", "action"));
         t.add(tool("fx_tree", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.exec("tree", a, base),

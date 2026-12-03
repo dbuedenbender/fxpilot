@@ -141,6 +141,8 @@ final class ToolHandlers {
             case "rows":
                 return a.get("snapshot") == null ? exec("tableRows", a, base) : TableSnapshots.snapshot(a, base);
             case "diff": return TableSnapshots.diff(a, base);
+            case "click": return exec("tableClick", a, base);
+            case "lookup": return exec("tableLookup", a, base);
             case "edit": return exec("tableEdit", a, base);
             case "cellSet": return exec("tableCellSet", a, base);
             case "sort": return exec("tableSort", a, base);

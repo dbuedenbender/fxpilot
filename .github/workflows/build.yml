@@ -48,6 +48,18 @@ jobs:
         # runs demo-app on the class path and modular-demo on the module path (Monocle, no display needed)
         run: bash .github/retry-downloads.sh bash -c "./mvnw -B -DskipTests install && bash examples/replay-headless.sh"
 
+  secrets:
+    # Full history so a key that was committed and removed later is still found.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   jdk11:
     # The jar targets Java 11, but the tests need JDK 21 (Monocle 21); this runs the built MCP server on JDK 11.
     runs-on: ubuntu-latest
