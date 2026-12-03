@@ -499,7 +499,7 @@ The MCP server is part of the jar, so `mvnw.cmd verify` compiles and tests it.
 
 ### Releases
 
-`mvnw.cmd -Prelease,sbom deploy` signs the artifacts, writes a CycloneDX SBOM (`target/bom.json`) and uploads everything to the Central Portal. `autoPublish` is `false`, so review the deployment in the portal and release it there.
+`mvnw.cmd -Prelease,sbom deploy` signs the artifacts, writes a CycloneDX SBOM (`target/bom.json`) and uploads everything to the Central Portal. `autoPublish` is `false`, so review the deployment in the portal and release it there. Versioning follows the [release policy](docs/compatibility.md#release-policy).
 
 The workflow `.github/workflows/release.yml` does the same for `v*` tags and publishes only on the tag that matches `project.version` (`v1.2.0` for `1.2.0`); a manual dispatch from a branch fails before anything is deployed. It also attaches the jar, sources, Javadoc, SBOM and SHA-256 checksums to a draft GitHub release, signs the jars and the SBOM with cosign and attests their build provenance. The build workflow runs a gitleaks secret scan over the full history. Required repository secrets:
 

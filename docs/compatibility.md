@@ -41,6 +41,20 @@ The current list is in [README.md](../README.md#what-fxpilot-does-not-do). The m
 - `TreeTableView` exposes visible (expanded) rows only; expand branches with `fx_set_expanded` or `fx_tree`.
 - Media controls need a `MediaPlayer` exposed by the `MediaView`.
 
+## Release policy
+
+FxPilot uses `major.minor.patch`.
+
+- **Patch** releases contain fixes only.
+- **Minor** releases add tools, options and behaviour. Within a major version, the public API classes, tool
+  names, existing argument names and recorded plans stay compatible.
+- **Security and safety defaults may change in a minor release** when the previous default exposes users to
+  avoidable risk. Such a change must keep the previous behaviour available as an explicit setting (for
+  example `token=none`, `fxpilot.dangerous=true`, `FXPILOT_EXEC=true`) and list it under *Changed* in the
+  changelog with the reason and the opt-out. FxPilot 1.2.0 uses this for the token default.
+- **Major** releases may rename or remove tools, change argument semantics, or raise the HTTP API or plan
+  version.
+
 ## Version compatibility
 
 - The HTTP API version is reported by `GET /health` as `apiVersion`; additive changes keep it, breaking changes raise it.
