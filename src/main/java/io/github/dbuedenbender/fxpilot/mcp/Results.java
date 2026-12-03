@@ -47,10 +47,27 @@ final class Results {
         return Map.of("content", List.of(Map.of("type", "text", "text", s)));
     }
 
+    /** Text result plus machine-readable structured content (MCP 2025-06-18 and newer; older clients ignore it). */
+    static Map<String, Object> text(String s, Map<String, Object> structured) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("content", List.of(Map.of("type", "text", "text", s)));
+        if (structured != null && !structured.isEmpty()) {
+            m.put("structuredContent", structured);
+        }
+        return m;
+    }
+
     static Map<String, Object> toolError(String s) {
+        return toolError(s, null);
+    }
+
+    static Map<String, Object> toolError(String s, Map<String, Object> structured) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("content", List.of(Map.of("type", "text", "text", s)));
         m.put("isError", true);
+        if (structured != null && !structured.isEmpty()) {
+            m.put("structuredContent", structured);
+        }
         return m;
     }
 

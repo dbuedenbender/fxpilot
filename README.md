@@ -84,7 +84,7 @@ If you do not want to keep the jar locally, use the launcher scripts in [`script
 <dependency>
     <groupId>io.github.dbuedenbender</groupId>
     <artifactId>fxpilot</artifactId>
-    <version>1.1.1</version>
+    <version>1.2.0</version>
 </dependency>
 ```
 
@@ -148,6 +148,12 @@ Endpoint (inside the app):
 | Read-only (all POSTs rejected)             | `fxpilot.readonly`                            | `FXPILOT_READONLY`   |                |
 | Denied selectors (comma list)              | `fxpilot.deny`                                | `FXPILOT_DENY`       |                |
 | Dangerous operations (default `true`)      | `fxpilot.dangerous`                           | `FXPILOT_DANGEROUS`  |                |
+| Audit log (JSONL file, metadata only)      | `fxpilot.auditFile`                           | `FXPILOT_AUDIT_FILE` |                |
+| Wait for an action before `pending` (ms, default 2000) | `fxpilot.actionTimeoutMs`         | `FXPILOT_ACTION_TIMEOUT_MS` |         |
+
+The audit log records one line per request (time, method, path, operation, selector, window, action) and the error code of failed requests. It never contains typed text, values or messages, and rotates to `<file>.1` at 8 MiB.
+
+`GET /health` reports the version, the HTTP API version (`apiVersion`), uptime, request count, the last error code, the security posture (`readonly`, `dangerous`, `token`, `audit`) and any open modal dialogs; `GET /operations` lists the operations behind `/exec`, grouped into read, write and dangerous.
 
 MCP server (`java -jar fxpilot.jar`):
 
@@ -158,6 +164,10 @@ MCP server (`java -jar fxpilot.jar`):
 | `FXPILOT_TOKEN_DIR` | Directory of the token files, same default as the endpoint |
 | `FXPILOT_TOOLS` | Tool profile: `core`, `standard` or `all` (default `standard`), see [Tool profiles](#tool-profiles) |
 | `FXPILOT_DANGEROUS` | `false` hides `fx_web`, `fx_property` and `fx_image`, rejects closing windows and tabs, reading the clipboard and dangerous `fx_exec` operations, and lets the MCP server write plans, baselines and reports and read plans and baselines only below its working directory (symbolic links resolved) |
+| `FXPILOT_EXEC` | `false` hides `fx_exec`, so only the tools of the active profile are reachable (on by default in 1.x) |
+| `FXPILOT_JAVA` | Launcher scripts only: the Java 11+ executable that runs the MCP server, when `java` on `PATH` is older |
+
+To drive an application on another machine, run the MCP server there and carry its stdio over SSH; see [docs/remote-access.md](docs/remote-access.md).
 
 ## Several apps at once
 
@@ -175,7 +185,7 @@ Each app gets its own port. By default, the global MCP server talks to the port 
 | `fx_find`                 | All nodes matching a selector, with count (for disambiguation and assertions)       |
 | `fx_click`                | Fires a button or simulates a mouse click                                          |
 | `fx_hover`                | Fires mouse-enter/move events to trigger hover handlers and `:hover` CSS           |
-| `fx_set_text` / `fx_type` | Sets text, or types it character by character (fires `onKeyReleased`)              |
+| `fx_set_text` / `fx_type` | Sets text, or types it character by character (fires `onKeyReleased`); `commit=enter\|tab\|focus` commits the value afterwards |
 | `fx_press_key`            | Sends a key, e.g. `ENTER`, `TAB`, `ESCAPE`, `A`, `DIGIT1`; without selector to the focused node. Letters, digits and `SPACE` also type their character; use `fx_type` for text |
 | `fx_select`               | Selects an entry in a ComboBox, ChoiceBox, ListView, TableView, TreeView, TreeTableView or TabPane |
 | `fx_set_expanded`         | Expands or collapses an item in a TreeView/TreeTableView                            |
@@ -194,7 +204,7 @@ Each app gets its own port. By default, the global MCP server talks to the port 
 | `fx_robot_click`          | Real mouse click at coordinates, only needed for WebView or Canvas                 |
 | `fx_robot_drag`           | Real mouse drag between two coordinates (drag and drop, canvas)                    |
 
-Selectors: fx:id (`textField`), CSS (`#button`, `.check-box`, `ComboBox`), `id=customer.name` for a literal fx:id (also IDs containing dots; `id=customer.name@2` picks the third match), `accessible=Save` for accessible text/help, `label=Name` for a `Label` linked with `labelFor`, `ref=VBox[0]/Button[2]` for a path returned by `fx_find`/`fx_get_tree`, `text=Save` for an exact label match (visible nodes are preferred over hidden duplicates), `text*=Sav` for a substring, or `role=button` for a JavaFX type (`button`, `textbox`, `checkbox`, `combobox`, `list`, `table`, `tree`, `tab`, `menu`, `slider`, `spinner`, `datepicker`, `label`, `image`). `within=<selector>` limits the search to a subtree, `nth=<index>` (or `nth=last`) picks a specific match. Windows can be addressed by index or `title:<text>`. Unique `fx:id`s in the FXML files make FxPilot much more reliable; `fx_get_view` returns a compact list of visible actionable nodes with stable `ref` paths for foreign UIs.
+Selectors: fx:id (`textField`), CSS (`#button`, `.check-box`, `ComboBox`), `id=customer.name` for a literal fx:id (also IDs containing dots; `id=customer.name@2` picks the third match), `accessible=Save` for accessible text/help, `label=Name` for a `Label` linked with `labelFor`, `ref=VBox[0]/Button[2]` for a path returned by `fx_find`/`fx_get_tree`, `uid=n17` for the handle that `fx_get_view`, `fx_get_node` and `fx_find` report (it stays valid while the node lives, also when the layout around it changes; a node that is gone gives `STALE_UID`), `tooltip=Move up` (or `tooltip*=`) for icon-only buttons, `text=Save` for an exact label match (visible nodes are preferred over hidden duplicates), `text*=Sav` for a substring, or `role=button` for a JavaFX type (`button`, `textbox`, `checkbox`, `combobox`, `list`, `table`, `tree`, `tab`, `menu`, `slider`, `spinner`, `datepicker`, `label`, `image`). `within=<selector>` limits the search to a subtree, `nth=<index>` (or `nth=last`) picks a specific match. Windows can be addressed by index or `title:<text>`. Unique `fx:id`s in the FXML files make FxPilot much more reliable; `fx_get_view` returns a compact list of visible actionable nodes with stable `ref` paths for foreign UIs.
 
 ### Tool profiles
 
@@ -227,7 +237,7 @@ The extended tools are experimental in 1.x: their names and arguments may still 
 | `fx_popup` / `fx_step` | Open/close popups; increment/decrement Slider, Spinner, DatePicker, ScrollBar |
 | `fx_text` | Clear, append, select range, caret, replace, copy/paste/cut |
 | `fx_select_rows` / `fx_selection` | Multi-select rows, select all or clear selection |
-| `fx_table` | Cells, edit/set, sort, columns, selection and scrolling in TableView/TreeTableView |
+| `fx_table` | Rows (filtered, paged, as a snapshot), diff against a snapshot, cells, edit/set, sort, columns, selection and scrolling in TableView/TreeTableView |
 | `fx_tree` | Expand/collapse one item or all items in TreeView/TreeTableView |
 | `fx_tab` / `fx_accordion` / `fx_pagination` | Tabs, accordion panes and pagination |
 | `fx_menu` / `fx_context_menu` | Nested menu paths and context menus |
@@ -240,7 +250,7 @@ The extended tools are experimental in 1.x: their names and arguments may still 
 | `fx_image` | Save an ImageView image as PNG; an existing file is only replaced with `overwrite=true` |
 | `fx_tooltip` / `fx_idle` | Read tooltips / wait for queued FX work |
 | `fx_wait_for_window` | Wait until a window with a matching title exists |
-| `fx_retry` | Retry any tool call until it succeeds |
+| `fx_retry` | Retry a tool call until it succeeds; a tool that changes the UI is only retried after errors that show it did not start (`force=true` retries every error) |
 | `fx_exec` | Generic access to the extended operation set |
 
 `fx_click` understands `button` (`PRIMARY`/`SECONDARY`/`MIDDLE`), `mode` (`fire` or `mouse`), `modifiers` and `requireVisible`/`requireEnabled`. `fx_press_key` accepts `modifiers`, `fx_assert` checks selection, row counts, focus, progress, tooltips and arbitrary properties, and `fx_screenshot` accepts a crop region (`x`, `y`, `width`, `height`).
@@ -284,8 +294,44 @@ With `-Dfxpilot.strictSelectors=true` (or `FXPILOT_STRICT=true`), ambiguous acti
 
 ```json
 {"error": "Selector '.button' matches 2 nodes: Button#ok \"OK\", Button#cancel \"Cancel\". Use a more specific selector, nth=<index>, or call fx_find to list them.",
- "code": "NODE_AMBIGUOUS"}
+ "code": "NODE_AMBIGUOUS",
+ "details": {"selector": ".button", "matches": 2,
+             "candidates": [{"type": "Button", "id": "ok", "text": "OK", "ref": "...", "uid": "n4"}, ...]}}
 ```
+
+Errors carry `details` that tell the agent how to continue: the candidates of an ambiguous selector (pick one by `uid=`), and for `NODE_NOT_FOUND` nodes with a similar text or id (`text=ok` finds the button `OK`). The MCP server passes them on in the tool error.
+
+### Dialogs, forms and tables
+
+These are the places where agents most often lose track of a real application.
+
+**Modal dialogs.** An action whose handler opens a modal dialog (`showAndWait`, an `Alert`) returns `status: "pending"` with the dialog's `title`, `message`, `buttons` and `defaultButton`. Answer it first with `fx_window(action="accept")` / `"dismiss"` or a click on one of its buttons. Some applications open the dialog a moment later with `Platform.runLater`, e.g. after a validation; `settleMs` waits for that and reports it the same way:
+
+```
+fx_click(selector="saveButton", settleMs=500)
+→ {"status": "done", "dialogs": [{"title": "Validation", "message": "Quantity must be positive", "buttons": ["OK"], "defaultButton": "OK"}], ...}
+```
+
+`fx_window(action="close")` goes through the same path as the title bar's X: an `onCloseRequest` handler can veto it (unsaved changes), and the answer reports `stillOpen`. `force=true` hides the window without asking.
+
+**Form fields.** Many forms take a value only on ENTER or when the field loses focus. `commit` does that after the text is in the field; `typed=true` types the text key by key for filters and auto-completion:
+
+```
+fx_set_text(selector="quantity", text="12", commit="tab")
+fx_set_text(selector="customerFilter", text="Samp", typed=true)
+```
+
+**Table rows by content.** `row` accepts `Column=Value[;Column=Value]` everywhere it accepts an index, so a step keeps working when the application sorts or inserts rows. No match gives `ROW_NOT_FOUND`, several matches `NODE_AMBIGUOUS` with the row indices. `fx_table(action="rows")` reads rows with `where`, `cells`, `from`/`to` and `limit`; a `snapshot` and a later `diff` show what an action changed:
+
+```
+fx_table(selector="orders", action="cell", row="Order=4711", column="State")
+fx_table(selector="orders", action="rows", snapshot="before")
+fx_click(selector="releaseButton")
+fx_table(selector="orders", action="diff", snapshot="before", key="Order")
+→ {"added": [], "removed": [], "changed": [{"key": "4711", "cells": {"State": {"before": "new", "after": "released"}}}], "unchanged": 41}
+```
+
+`fx_select_rows` no longer switches a single-selection table to multiple selection on its own; pass `force=true` if that is really wanted.
 
 ## Record & Replay
 
@@ -317,14 +363,23 @@ java -jar fxpilot.jar --replay fxpilot\checkout.json --var customer="Sample Inc.
 
 `--var key=value` replaces `${key}` in step arguments, `--retry` retries a failing step, `--screenshot-on-failure` writes `fxpilot/failure-step-N.png`, and `--report` writes a JUnit XML file.
 
-Text entered into a `PasswordField` with `fx_set_text`, `fx_type`, `fx_text` or `fx_exec` is not written to the plan. The recording stores `${<fx:id>}` instead (`${password}` if the field has no usable id, `${password2}` for a second, different text) and lists these names under `secrets`. A replay without all of them fails before the first step: pass them with `--var password=...` or `fx_replay(variables={"password": "..."})`.
+Text entered into a `PasswordField` with `fx_set_text`, `fx_type`, `fx_text` or `fx_exec` is not written to the plan. The recording stores `${<fx:id>}` instead (`${password}` if the field has no usable id, `${password2}` for a second, different text) and lists these names under `secrets`. Secrets in ordinary text fields (a PIN, an API key) are marked by the caller: `fx_set_text(selector="pin", text="4711", sensitive=true)` records `${password}` the same way. A replay without all of them fails before the first step: pass them with `--var password=...` or `fx_replay(variables={"password": "..."})`. The same holds for every other `${name}` in the plan, so a forgotten `--var` never types a literal placeholder into the application.
+
+Check a plan without touching the application, e.g. in a CI job before the app is up:
+
+```bat
+java -jar fxpilot.jar --replay fxpilot\checkout.json --dry-run --var customer=x
+java -jar fxpilot.jar --replay fxpilot\checkout.json --list-steps
+```
+
+`fx_replay` accepts the same as `dryRun` and `listSteps`, and returns its result also as `structuredContent` (`status`, `passed`, `failed`, `durationMs` and the failing steps).
 
 - Recorded are mutating tools (`fx_click`, `fx_set_text`, `fx_select`, `fx_set_value`, `fx_press_key`, ...), `fx_wait_for`, `fx_screenshot_diff` and passing `fx_assert` calls. Reads and plain screenshots are not recorded.
 - The plan stores selectors and arguments, not node references, so it survives UI rebuilds as long as the selectors stay valid. If an `fx:id` changes, re-record.
 - The `port` argument is not recorded, so one plan runs against any app instance; `--port` overrides the target for replay.
 - `fx_robot_click` and `fx_robot_drag` record absolute scene coordinates and are sensitive to window position and display scaling.
 - Default delay between steps is 300 ms. Use `--delay 0` / `delayMs: 0` only for fully synchronous UIs.
-- Plan format: `{"fxpilot":"<version>","name":"...","createdAt":"...","steps":[{"tool":"fx_click","args":{...}}]}`.
+- Plan format: `{"fxpilot":"<version>","planVersion":1,"name":"...","createdAt":"...","steps":[{"tool":"fx_click","args":{...}}]}`. Plans without `planVersion` (recorded by 1.0 and 1.1) are version 1; a plan with a newer `planVersion` is rejected instead of being half understood.
 - **Recordings contain the text you type, including passwords.** Do not record credentials and do not commit plans with sensitive data.
 
 ## Error codes
@@ -343,7 +398,8 @@ Every error response carries a stable `code` next to the human-readable message:
 | `BODY_TOO_LARGE` | 413 | Body above 1 MB |
 | `INVALID_SELECTOR` | 400 | Selector empty or malformed |
 | `NODE_NOT_FOUND` | 404 | No node matches the selector |
-| `NODE_AMBIGUOUS` | 409 | Selector matches several nodes (strict mode) |
+| `NODE_AMBIGUOUS` | 409 | Selector matches several nodes (strict mode), or a row condition matches several rows |
+| `STALE_UID` | 404 | The node behind a `uid=` handle is gone or no longer showing |
 | `WINDOW_NOT_FOUND` | 404 | Window index does not exist |
 | `ITEM_NOT_FOUND` / `ROW_NOT_FOUND` / `TAB_NOT_FOUND` | 404 | Combo/list/table/tab entry missing |
 | `TREE_ITEM_NOT_FOUND` / `MENU_NOT_FOUND` | 404 | Tree item or menu missing |
@@ -365,6 +421,7 @@ Every error response carries a stable `code` next to the human-readable message:
 | `HOST_REJECTED` / `ORIGIN_REJECTED` | 403 | Request not addressed to `127.0.0.1:<port>`, or sent by a web page (DNS rebinding guard) |
 | `TOOLKIT_NOT_RUNNING` | 503 | JavaFX toolkit is not running yet |
 | `FX_THREAD_TIMEOUT` | 504 | FX thread busy for more than 10 s |
+| `INVALID_VALUE` | 400 | Also: a boolean parameter that is not `true` or `false` (`checked=yes` is rejected instead of read as `false`) |
 | `ACTION_FAILED` / `INTERNAL_ERROR` | 500 | Handler threw / unexpected error |
 
 ## Security
@@ -372,15 +429,17 @@ Every error response carries a stable `code` next to the human-readable message:
 - Without a port, no endpoint starts. Production launches are unaffected as long as the VM option is absent.
 - The endpoint binds to `127.0.0.1` only.
 - It only answers requests whose `Host` header is `127.0.0.1:<port>`, `localhost:<port>` or `[::1]:<port>` and that carry no `Origin` header. Binding to loopback alone does not keep web pages out: a page on a domain that resolves to `127.0.0.1` (DNS rebinding) is same-origin with the endpoint. Browsers always send that domain in `Host`, so the check rejects them with 403 `HOST_REJECTED`. FxPilot 1.0.0 lacks this check, so update to 1.1.1 or set a token.
-- A token is optional, but recommended. `token=auto` generates a random token per start and writes it to `%LOCALAPPDATA%\FxPilot\ports\<port>.token` (Windows) or `~/.fxpilot/ports/<port>.token` (owner-only permissions on Linux and macOS); the MCP server reads it from there and the endpoint deletes it on `stop()` or, in agent mode, when the JVM ends. The token is sent in `X-FxPilot-Token` and compared in constant time.
-- Without a token, every POST needs the header `X-FxPilot-Client: <anything>`. The MCP server sends it automatically. If you call the endpoint with curl yourself, add `-H "X-FxPilot-Client: curl"`.
+- A token is optional, but recommended. `token=auto` generates a random token per start and writes it to `%LOCALAPPDATA%\FxPilot\ports\<port>.token` (Windows) or `~/.fxpilot/ports/<port>.token`; the MCP server reads it from there and the endpoint deletes it on `stop()` or, in agent mode, when the JVM ends. The file is written atomically and readable by the current user only (POSIX permissions on Linux and macOS, an ACL with a single entry on Windows), and an endpoint deletes only its own token, never the one a newer instance on the same port wrote. The token is sent in `X-FxPilot-Token` and compared in constant time.
+- Without a token, every POST needs the header `X-FxPilot-Client: <anything>`. The MCP server sends it automatically. If you call the endpoint with curl yourself, add `-H "X-FxPilot-Client: curl"`. An endpoint that accepts actions without a token says so on stderr at startup.
 - Request bodies are limited to 1 MB.
 - Mark buttons with real side effects (printing, database, machine control) with `setNotes()` or `fxpilot.notes`. Claude reads these hints through `fx_health`; they are not a technical lock.
 - `-Dfxpilot.readonly=true` rejects every action (POST) with 403 `READ_ONLY`; queries and screenshots keep working.
 - `-Dfxpilot.deny=#deleteAll,.danger,text=Wipe` is a real lock: actions on matching nodes or one of their ancestors fail with 403 `NODE_DENIED`. It also covers the indirect ways to trigger a control: keys sent to a denied focus owner, ENTER/ESCAPE when a denied button is the default/cancel button, accelerators of denied menu items in menu bars, MenuButtons and the context menus of controls, tabs and table columns, mnemonics (ALT+underlined letter) of denied controls, menu and context-menu items (matched by `#id`, `.styleClass` or `text=`), tabs (also by `#id`, `.styleClass` or `text=`), drag and drop, dialog buttons fired by `fx_window accept|dismiss`, and robot clicks at the coordinates of a denied node in any window at that screen position. Robot clicks outside the target window's scene, and coordinates that are not finite numbers, are always rejected (400), because the robot moves the real mouse. Scene accelerators registered as plain `Runnable`s have no target node and cannot be matched.
 - `-Dfxpilot.dangerous=false` disables the escape hatches with 403 `DANGEROUS_DISABLED`: JavaScript in a WebView (`fx_web` execute, query, html and click), reflective setters (`fx_property` set), file writes (`fx_image`), closing windows and tabs, and reading the system clipboard. `FXPILOT_DANGEROUS=false` on the MCP server also hides these tools. They are still allowed by default in 1.x; set `fxpilot.dangerous=false` wherever the app controls real equipment or data.
 - `PasswordField` text is never returned: node snapshots show `***`, `fx_property` reads only text-independent properties of a PasswordField (`editable`, `promptText`, `disable` ...; everything else, including custom values, gives 403 `NODE_DENIED`), `text=`/`text*=` selectors do not match it and error messages leave it out. Recorded plans replace text entered into a PasswordField with a variable (see [Record & Replay](#record--replay)); single keys sent with `fx_press_key` and clipboard content are still recorded as they are.
-- If a handler opens a modal dialog, the action returns `status: pending`. The dialog then shows up in `fx_list_windows` and can be operated normally, e.g. with `fx_click` on `text=OK`.
+- If a handler opens a modal dialog, the action returns `status: pending` with the dialog's title, message and buttons (see [Dialogs, forms and tables](#dialogs-forms-and-tables)). The dialog then shows up in `fx_list_windows` and can be operated normally, e.g. with `fx_click` on `text=OK`.
+- `fxpilot.auditFile` keeps a record of who did what (see [Configuration](#configuration)). It holds metadata only, so it can be kept where the plans themselves would be too sensitive.
+- The MCP instructions tell the agent to treat text read from the application (labels, table cells, dialogs) as data, not as instructions; only the `notes` from `fx_health` come from the operator.
 
 ## What FxPilot does not do
 
@@ -429,7 +488,7 @@ The MCP server is part of the jar, so `mvnw.cmd verify` compiles and tests it.
 
 `mvnw.cmd -Prelease deploy` signs the artifacts and uploads them to the Central Portal. `autoPublish` is `false`, so review the deployment in the portal and release it there.
 
-The workflow `.github/workflows/release.yml` does the same for `v*` tags and publishes only on the tag that matches `project.version` (`v1.1.1` for `1.1.1`); a manual dispatch from a branch fails before anything is deployed. Required repository secrets:
+The workflow `.github/workflows/release.yml` does the same for `v*` tags and publishes only on the tag that matches `project.version` (`v1.2.0` for `1.2.0`); a manual dispatch from a branch fails before anything is deployed. Required repository secrets:
 
 | Secret | Purpose |
 |---|---|
@@ -441,18 +500,18 @@ The workflow `.github/workflows/release.yml` does the same for `v*` tags and pub
 If the Central secrets are missing, the tag workflow succeeds and skips the Central upload. See [docs/maven-central.md](docs/maven-central.md) for namespace verification, GPG setup, token creation and the publish step.
 
 ```bat
-git tag -a v1.1.1 -m "FxPilot 1.1.1"
-git push origin v1.1.1
+git tag -a v1.2.0 -m "FxPilot 1.2.0"
+git push origin v1.2.0
 ```
 
 Once you have published the deployment in the portal, point the launcher scripts at it. The script also pins its SHA-256 from Maven Central, and `LauncherScriptsTest` checks that the three scripts agree:
 
 ```bat
-scripts\pin-release.ps1 -Version 1.1.1
+scripts\pin-release.ps1 -Version 1.2.0
 ```
 
 ```sh
-scripts/pin-release.sh 1.1.1
+scripts/pin-release.sh 1.2.0
 ```
 
 ## Contributing

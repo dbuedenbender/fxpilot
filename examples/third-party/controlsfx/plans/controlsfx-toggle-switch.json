@@ -1,0 +1,22 @@
+{
+  "fxpilot": "1.2.0",
+  "planVersion": 1,
+  "name": "controlsfx-toggle-switch",
+  "steps": [
+    {"tool": "fx_set_text", "args": {"selector": ".search-box", "text": "Toggle"}},
+    {"tool": "fx_click", "args": {"selector": "text=ToggleSwitch", "within": "TreeView"}},
+    {"tool": "fx_select", "args": {"selector": "TabPane", "value": "Sample"}},
+    {"tool": "fx_wait_for", "args": {"selector": "ToggleSwitch", "visible": true, "timeoutMs": 10000}},
+    {"tool": "fx_set_checked", "args": {"selector": "ToggleSwitch", "checked": false}},
+    {"tool": "fx_set_checked", "args": {"selector": "ToggleSwitch", "checked": true}},
+    {"tool": "fx_assert", "args": {"selector": "ToggleSwitch", "checked": true}},
+    {"tool": "fx_assert", "args": {"selector": "ToggleSwitch", "nth": "1", "enabled": false}},
+    {"tool": "fx_assert", "args": {"selector": "ToggleSwitch", "nth": "2", "checked": true}},
+    {"tool": "fx_set_checked", "args": {"selector": "ToggleSwitch", "nth": "2", "checked": false}},
+    {"tool": "fx_assert", "args": {"selector": "ToggleSwitch", "nth": "2", "checked": false}},
+    {"tool": "fx_set_checked", "args": {"selector": "ToggleSwitch", "nth": "2", "checked": true}},
+    {"tool": "fx_set_checked", "args": {"selector": "ToggleSwitch", "checked": false}},
+    {"tool": "fx_assert", "args": {"selector": "ToggleSwitch", "checked": false}},
+    {"tool": "fx_set_text", "args": {"selector": ".search-box", "text": ""}}
+  ]
+}

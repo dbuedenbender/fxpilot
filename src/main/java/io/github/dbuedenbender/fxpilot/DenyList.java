@@ -73,7 +73,7 @@ final class DenyList {
         }
         for (Node n = node; n != null; n = n.getParent()) {
             for (String pattern : patterns) {
-                if (matches(pattern, n.getId(), n.getStyleClass(), text(n), n.getClass().getSimpleName())) {
+                if (matches(pattern, n.getId(), n.getStyleClass(), text(n), Selectors.typeName(n))) {
                     throw denied("Node '" + selector + "'", pattern);
                 }
             }
@@ -108,7 +108,7 @@ final class DenyList {
         if (denyPatterns.isEmpty() || target == null) {
             return;
         }
-        checkDenied(target.getClass().getSimpleName(), target);
+        checkDenied(Selectors.typeName(target), target);
         Scene scene = target.getScene();
         if (scene == null) {
             return;

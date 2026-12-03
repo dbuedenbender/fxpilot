@@ -43,7 +43,29 @@ final class Params {
     }
 
     static boolean bool(Map<String, String> p, String name) {
-        return Boolean.parseBoolean(p.get(name));
+        return bool(p, name, false);
+    }
+
+    /** Strict true/false parser: a typo such as {@code yes} or {@code 1} is rejected instead of silently becoming false. */
+    static boolean bool(Map<String, String> p, String name, boolean def) {
+        String v = p.get(name);
+        return v == null || v.isBlank() ? def : boolValue(name, v);
+    }
+
+    static boolean boolValue(String name, String raw) {
+        String v = raw == null ? "" : raw.trim();
+        if ("true".equalsIgnoreCase(v)) {
+            return true;
+        }
+        if ("false".equalsIgnoreCase(v)) {
+            return false;
+        }
+        throw new FxPilotException(400, Codes.INVALID_VALUE, "parameter '" + name + "' must be true or false, not '" + raw + "'");
+    }
+
+    /** Integer clamped to [min, max], for limits such as maxDepth, where a large value is not an error. */
+    static int clamped(Map<String, String> p, String name, int def, int min, int max) {
+        return Math.max(min, Math.min(max, intVal(p, name, def)));
     }
 
     static int intVal(Map<String, String> p, String name, int def) {

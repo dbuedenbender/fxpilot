@@ -1,0 +1,23 @@
+{
+  "fxpilot": "1.2.0",
+  "planVersion": 1,
+  "name": "controlsfx-checked",
+  "steps": [
+    {"tool": "fx_set_text", "args": {"selector": ".search-box", "text": "CheckListView"}},
+    {"tool": "fx_click", "args": {"selector": "text=CheckListView", "within": "TreeView"}},
+    {"tool": "fx_select", "args": {"selector": "TabPane", "value": "Sample"}},
+    {"tool": "fx_wait_for", "args": {"selector": "CheckListView", "visible": true, "timeoutMs": 10000}},
+    {"tool": "fx_set_checked", "args": {"selector": "CheckBox", "within": "ScrollPane", "checked": false}},
+    {"tool": "fx_set_checked", "args": {"selector": "CheckBox", "within": "CheckListView", "checked": false}},
+    {"tool": "fx_assert", "args": {"selector": "text=<empty>", "within": "ScrollPane", "count": 2}},
+    {"tool": "fx_set_checked", "args": {"selector": "CheckBox", "within": "ScrollPane", "checked": true}},
+    {"tool": "fx_assert", "args": {"selector": "text=Item 2", "within": "ScrollPane"}},
+    {"tool": "fx_assert", "args": {"selector": "CheckBox", "within": "CheckListView", "nth": "2", "checked": true}},
+    {"tool": "fx_set_checked", "args": {"selector": "CheckBox", "within": "CheckListView", "checked": true}},
+    {"tool": "fx_assert", "args": {"selector": "text=Item 0, Item 2", "within": "ScrollPane"}},
+    {"tool": "fx_set_checked", "args": {"selector": "CheckBox", "within": "CheckListView", "checked": false}},
+    {"tool": "fx_set_checked", "args": {"selector": "CheckBox", "within": "ScrollPane", "checked": false}},
+    {"tool": "fx_assert", "args": {"selector": "text=<empty>", "within": "ScrollPane", "count": 2}},
+    {"tool": "fx_set_text", "args": {"selector": ".search-box", "text": ""}}
+  ]
+}

@@ -54,7 +54,11 @@ final class NodeInfo {
         m.put("width", w.getWidth());
         m.put("height", w.getHeight());
         Node root = w.getScene().getRoot();
-        m.put("root", root.getClass().getSimpleName() + (root.getId() != null ? "#" + root.getId() : ""));
+        m.put("root", Selectors.typeName(root) + (root.getId() != null ? "#" + root.getId() : ""));
+        String defaultButton = Dialogs.defaultButtonText(root);
+        if (defaultButton != null) {
+            m.put("defaultButton", defaultButton);
+        }
         return m;
     }
 
@@ -67,7 +71,30 @@ final class NodeInfo {
         return list;
     }
 
+    /** Default node cap of {@code /tree}; a full tree of a large form can otherwise run into megabytes. */
+    static final int DEFAULT_TREE_LIMIT = 2000;
+
     static Map<String, Object> tree(Node node, boolean full, int depth, int maxDepth) {
+        return tree(node, full, depth, maxDepth, new int[]{Integer.MAX_VALUE});
+    }
+
+    /**
+     * The tree below {@code root} with at most {@code limit} nodes. When the cap is hit, the root carries
+     * {@code truncated: true} and {@code nodeLimit}; narrow the request with a selector or maxDepth.
+     */
+    static Map<String, Object> treeLimited(Node root, boolean full, int maxDepth, int limit) {
+        int[] budget = {limit};
+        Map<String, Object> m = tree(root, full, 0, maxDepth, budget);
+        if (budget[0] < 0) {
+            m.put("truncated", true);
+            m.put("nodeLimit", limit);
+        }
+        return m;
+    }
+
+    /** {@code budget[0]} counts down per node; below zero means children were left out. */
+    private static Map<String, Object> tree(Node node, boolean full, int depth, int maxDepth, int[] budget) {
+        budget[0]--;
         Map<String, Object> m = info(node);
         if (depth >= maxDepth) {
             return m;
@@ -76,7 +103,11 @@ final class NodeInfo {
         if (!children.isEmpty()) {
             List<Map<String, Object>> list = new ArrayList<>();
             for (Node c : children) {
-                list.add(tree(c, full, depth + 1, maxDepth));
+                if (budget[0] <= 0) {
+                    budget[0] = -1;
+                    break;
+                }
+                list.add(tree(c, full, depth + 1, maxDepth, budget));
             }
             m.put("children", list);
         }
@@ -86,10 +117,15 @@ final class NodeInfo {
     /** Compact flat list of visible, actionable nodes for AI agents; much smaller than the full tree. */
     static Map<String, Object> view(Window window, int maxDepth, int limit) {
         List<Map<String, Object>> nodes = new ArrayList<>();
-        collectView(window.getScene().getRoot(), 0, maxDepth, limit, nodes);
+        // one more than asked: truncated means that another node exists, not that the list happens to be full
+        collectView(window.getScene().getRoot(), 0, maxDepth, limit + 1, nodes);
+        boolean truncated = nodes.size() > limit;
+        if (truncated) {
+            nodes.remove(nodes.size() - 1);
+        }
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("count", nodes.size());
-        m.put("truncated", nodes.size() >= limit);
+        m.put("truncated", truncated);
         m.put("nodes", nodes);
         return m;
     }
@@ -105,11 +141,13 @@ final class NodeInfo {
             m.put("depth", depth);
             m.put("type", Selectors.typeName(node));
             m.put("ref", Selectors.nodePath(node));
+            m.put("uid", NodeRegistry.uid(node));
             if (node.getId() != null) {
                 m.put("id", node.getId());
             }
             if (node instanceof Labeled) {
                 m.put("text", ((Labeled) node).getText());
+                graphic((Labeled) node, m);
             }
             if (node instanceof TextInputControl) {
                 m.put("text", node instanceof PasswordField ? "***" : ((TextInputControl) node).getText());
@@ -122,6 +160,10 @@ final class NodeInfo {
             }
             if (node instanceof Toggle) {
                 m.put("selected", ((Toggle) node).isSelected());
+            }
+            javafx.beans.property.BooleanProperty selected = Actions.selectedProperty(node);
+            if (selected != null) {
+                m.put("selected", selected.get());
             }
             if (node instanceof ProgressIndicator) {
                 m.put("progress", ((ProgressIndicator) node).getProgress());
@@ -146,8 +188,9 @@ final class NodeInfo {
 
     static Map<String, Object> info(Node node) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("type", node.getClass().getSimpleName());
+        m.put("type", Selectors.typeName(node));
         m.put("ref", Selectors.nodePath(node));
+        m.put("uid", NodeRegistry.uid(node));
         if (node.getId() != null) {
             m.put("id", node.getId());
         }
@@ -184,6 +227,7 @@ final class NodeInfo {
         }
         if (node instanceof Labeled) {
             m.put("text", ((Labeled) node).getText());
+            graphic((Labeled) node, m);
         }
         if (node instanceof TextInputControl) {
             TextInputControl t = (TextInputControl) node;
@@ -204,6 +248,10 @@ final class NodeInfo {
         if (node instanceof CheckBox) {
             m.put("selected", ((CheckBox) node).isSelected());
         }
+        javafx.beans.property.BooleanProperty selected = Actions.selectedProperty(node);
+        if (selected != null) {
+            m.put("selected", selected.get());
+        }
         if (node instanceof ComboBoxBase) {
             m.put("value", str(((ComboBoxBase<?>) node).getValue()));
             m.put("showing", ((ComboBoxBase<?>) node).isShowing());
@@ -218,6 +266,7 @@ final class NodeInfo {
         if (node instanceof ListView) {
             ListView<?> lv = (ListView<?>) node;
             m.put("items", items(lv.getItems()));
+            m.put("rowCount", size(lv.getItems()));
             m.put("selectedIndex", lv.getSelectionModel().getSelectedIndex());
             m.put("selectedIndices", new ArrayList<>(lv.getSelectionModel().getSelectedIndices()));
             m.put("selectedItems", items(lv.getSelectionModel().getSelectedItems()));
@@ -234,6 +283,7 @@ final class NodeInfo {
                 tabs.add(tm);
             }
             m.put("tabs", tabs);
+            m.put("selectedIndex", ((TabPane) node).getSelectionModel().getSelectedIndex());
         }
         if ("javafx.scene.web.WebView".equals(node.getClass().getName())) {
             m.put("location", webViewLocation(node));
@@ -318,6 +368,30 @@ final class NodeInfo {
         return m;
     }
 
+    /**
+     * The graphic of a Labeled, so icon-only buttons (arrows, toolbar icons) can be told apart without a
+     * screenshot: its type, the image file name of an ImageView and the style classes of a styled region.
+     */
+    private static void graphic(Labeled labeled, Map<String, Object> m) {
+        Node g = labeled.getGraphic();
+        if (g == null) {
+            return;
+        }
+        Map<String, Object> gm = new LinkedHashMap<>();
+        gm.put("type", Selectors.typeName(g));
+        if (g.getId() != null) {
+            gm.put("id", g.getId());
+        }
+        if (g instanceof ImageView && ((ImageView) g).getImage() != null && ((ImageView) g).getImage().getUrl() != null) {
+            String url = ((ImageView) g).getImage().getUrl();
+            gm.put("image", url.substring(Math.max(url.lastIndexOf('/'), url.lastIndexOf('\\')) + 1));
+        }
+        if (!g.getStyleClass().isEmpty()) {
+            gm.put("styleClass", new ArrayList<>(g.getStyleClass()));
+        }
+        m.put("graphic", gm);
+    }
+
     /** Reflection keeps javafx-web optional for applications that do not use it. */
     private static String webViewLocation(Node webView) {
         try {
@@ -349,8 +423,16 @@ final class NodeInfo {
         return o == null ? null : o.toString();
     }
 
+    /** Size of an items list; controls such as the TableView2 of ControlsFX set their items to null. */
+    static int size(List<?> items) {
+        return items == null ? 0 : items.size();
+    }
+
     static List<String> items(List<?> items) {
         List<String> result = new ArrayList<>();
+        if (items == null) {
+            return result;
+        }
         for (int i = 0; i < items.size() && i < MAX_ITEMS; i++) {
             result.add(str(items.get(i)));
         }
@@ -373,6 +455,7 @@ final class NodeInfo {
             if (c.getSortType() != null) {
                 cm.put("sortType", c.getSortType().name());
             }
+            nestedColumns(c, cm);
             columns.add(cm);
         }
         m.put("columns", columns);
@@ -381,20 +464,20 @@ final class NodeInfo {
             sortOrder.add(c.getText());
         }
         m.put("sortOrder", sortOrder);
-        m.put("rowCount", table.getItems().size());
+        m.put("rowCount", size(table.getItems()));
         List<String> rows = new ArrayList<>();
-        for (int i = 0; i < table.getItems().size() && i < MAX_ITEMS; i++) {
+        for (int i = 0; i < size(table.getItems()) && i < MAX_ITEMS; i++) {
             rows.add(rowText(table, i));
         }
-        if (table.getItems().size() > MAX_ITEMS) {
-            rows.add("... (" + (table.getItems().size() - MAX_ITEMS) + " more)");
+        if (size(table.getItems()) > MAX_ITEMS) {
+            rows.add("... (" + (size(table.getItems()) - MAX_ITEMS) + " more)");
         }
         m.put("items", rows);
         int selected = table.getSelectionModel().getSelectedIndex();
         m.put("selectedIndex", selected);
         m.put("selectedIndices", new ArrayList<>(table.getSelectionModel().getSelectedIndices()));
         m.put("selectedItems", items(table.getSelectionModel().getSelectedItems()));
-        if (selected >= 0 && selected < table.getItems().size()) {
+        if (selected >= 0 && selected < size(table.getItems())) {
             m.put("selectedRow", rowText(table, selected));
         }
     }
@@ -402,7 +485,7 @@ final class NodeInfo {
     /** Row as "cell | cell | cell", which is also what fx_select matches against. */
     static String rowText(TableView<?> table, int row) {
         StringBuilder sb = new StringBuilder();
-        for (TableColumn<?, ?> c : table.getColumns()) {
+        for (TableColumn<?, ?> c : leafColumns(table.getColumns())) {
             if (sb.length() > 0) {
                 sb.append(" | ");
             }
@@ -492,6 +575,7 @@ final class NodeInfo {
             if (c.getSortType() != null) {
                 cm.put("sortType", c.getSortType().name());
             }
+            nestedColumns(c, cm);
             columns.add(cm);
         }
         m.put("columns", columns);
@@ -550,13 +634,41 @@ final class NodeInfo {
 
     static String treeTableItemText(TreeTableView<?> table, TreeItem<?> item) {
         StringBuilder sb = new StringBuilder();
-        for (TreeTableColumn<?, ?> c : table.getColumns()) {
+        for (TreeTableColumn<?, ?> c : leafColumns(table.getColumns())) {
             if (sb.length() > 0) {
                 sb.append(" | ");
             }
             sb.append(treeTableCellValue(c, table, item));
         }
         return sb.toString();
+    }
+
+    /**
+     * The columns that hold cells, in display order: nested columns ("Full Name" over "First Name" and "Last
+     * Name") are replaced by their children. For a table without nested columns this is the column list itself.
+     */
+    @SuppressWarnings("unchecked")
+    static <C extends TableColumnBase<?, ?>> List<C> leafColumns(List<C> columns) {
+        List<C> out = new ArrayList<>();
+        for (C c : columns) {
+            if (c.getColumns().isEmpty()) {
+                out.add(c);
+            } else {
+                out.addAll(leafColumns((List<C>) c.getColumns()));
+            }
+        }
+        return out;
+    }
+
+    /** Lists the texts of the child columns of a nested column header. */
+    private static void nestedColumns(TableColumnBase<?, ?> column, Map<String, Object> m) {
+        if (!column.getColumns().isEmpty()) {
+            List<String> children = new ArrayList<>();
+            for (TableColumnBase<?, ?> child : leafColumns(column.getColumns())) {
+                children.add(child.getText());
+            }
+            m.put("columns", children);
+        }
     }
 
     /**

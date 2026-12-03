@@ -1,0 +1,23 @@
+{
+  "fxpilot": "1.2.0",
+  "planVersion": 1,
+  "name": "controlsfx-wizard",
+  "steps": [
+    {"tool": "fx_set_text", "args": {"selector": ".search-box", "text": "Dialogs"}},
+    {"tool": "fx_select", "args": {"selector": "TreeView", "index": 2}},
+    {"tool": "fx_select", "args": {"selector": "TabPane", "value": "Sample"}},
+    {"tool": "fx_wait_for", "args": {"selector": "text=Linear Wizard", "visible": true, "timeoutMs": 10000}},
+    {"tool": "fx_click", "args": {"selector": "text=Linear Wizard"}},
+    {"tool": "fx_wait_for", "args": {"selector": "firstName", "visible": true, "timeoutMs": 10000}},
+    {"tool": "fx_set_text", "args": {"selector": "firstName", "text": "Ada"}},
+    {"tool": "fx_set_text", "args": {"selector": "lastName", "text": "Lovelace"}},
+    {"tool": "fx_click", "args": {"selector": "text=Next", "within": "WizardPane"}},
+    {"tool": "fx_wait_for", "args": {"selector": "text*=Welcome, Ada Lovelace!", "within": "WizardPane", "timeoutMs": 10000}},
+    {"tool": "fx_click", "args": {"selector": "text=Next", "within": "WizardPane"}},
+    {"tool": "fx_wait_for", "args": {"selector": "text=Goodbye!", "within": "WizardPane", "timeoutMs": 10000}},
+    {"tool": "fx_assert", "args": {"selector": "text*=Finish", "within": "WizardPane", "enabled": true}},
+    {"tool": "fx_window", "args": {"action": "accept"}},
+    {"tool": "fx_assert", "args": {"selector": "WizardPane", "exists": false}},
+    {"tool": "fx_set_text", "args": {"selector": ".search-box", "text": ""}}
+  ]
+}

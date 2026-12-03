@@ -33,8 +33,8 @@ final class ToolHandlers {
 
     /** Endpoint operations that only read and therefore use GET (also allowed in read-only mode). */
     static final Set<String> EXEC_READ_OPS = Set.of(
-            "canvasPixel", "chart", "clipboardGet", "idle", "mediaStatus", "propertyGet", "tableCell", "tooltip",
-            "webHtml", "webQuery");
+            "canvasPixel", "chart", "clipboardGet", "idle", "mediaStatus", "propertyGet", "tableCell", "tableRows",
+            "tooltip", "webHtml", "webQuery");
 
     private ToolHandlers() {
     }
@@ -50,17 +50,42 @@ final class ToolHandlers {
         attempts = Math.max(1, Math.min(20, attempts));
         long delay = a.get("delayMs") instanceof Number ? ((Number) a.get("delayMs")).longValue() : 300;
         delay = Math.max(0, Math.min(10_000, delay));
+        ToolCatalog.Entry entry = ToolCatalog.entry(tool);
+        boolean mayHaveActed = entry != null && entry.kind != ToolCatalog.Kind.READ && !Boolean.TRUE.equals(a.get("force"));
         Map<String, Object> result = null;
         for (int i = 0; i < attempts; i++) {
             result = ToolCatalog.callTool(tool, args);
             if (!Boolean.TRUE.equals(result.get("isError"))) {
                 return result;
             }
+            if (mayHaveActed && !nothingHappened(Results.textOf(result))) {
+                // a click that failed half-way (timeout, pending dialog, app exception) must not fire twice
+                return Results.toolError(Results.textOf(result) + "\nfx_retry stopped after attempt " + (i + 1)
+                        + ": " + tool + " changes the UI, so only errors that show the action did not start "
+                        + "(NODE_NOT_FOUND, NODE_AMBIGUOUS, NODE_DISABLED, ...) are retried. Check the UI, or pass "
+                        + "force=true to retry every error.");
+            }
             if (i < attempts - 1) {
                 Thread.sleep(Math.max(0, delay));
             }
         }
         return result;
+    }
+
+    /**
+     * Error codes the endpoint reports before it touches the UI: the target was not found, not unique or not
+     * ready. Retrying an action after one of them cannot repeat it.
+     */
+    static final Set<String> NOTHING_HAPPENED = Set.of("NODE_NOT_FOUND", "NODE_AMBIGUOUS", "STALE_UID",
+            "WINDOW_NOT_FOUND", "ITEM_NOT_FOUND", "ROW_NOT_FOUND", "TAB_NOT_FOUND", "MENU_NOT_FOUND",
+            "TREE_ITEM_NOT_FOUND", "NODE_DISABLED", "NODE_HIDDEN", "NODE_OFFSCREEN", "TOOLKIT_NOT_RUNNING");
+
+    static boolean nothingHappened(String errorText) {
+        if (errorText.startsWith("Cannot reach the app")) {
+            return true;
+        }
+        int colon = errorText.indexOf(':');
+        return colon > 0 && NOTHING_HAPPENED.contains(errorText.substring(0, colon));
     }
 
     static Map<String, Object> exec(String op, Map<String, Object> a, String base) throws Exception {
@@ -113,6 +138,9 @@ final class ToolHandlers {
         }
         switch (action) {
             case "cell": return exec("tableCell", a, base);
+            case "rows":
+                return a.get("snapshot") == null ? exec("tableRows", a, base) : TableSnapshots.snapshot(a, base);
+            case "diff": return TableSnapshots.diff(a, base);
             case "edit": return exec("tableEdit", a, base);
             case "cellSet": return exec("tableCellSet", a, base);
             case "sort": return exec("tableSort", a, base);
@@ -229,9 +257,12 @@ final class ToolHandlers {
         }
     }
 
-    /** selector/within/nth plus the named extra arguments, skipping absent ones. */
+    /**
+     * selector/within/nth/settleMs plus the named extra arguments, skipping absent ones. Reads ignore
+     * settleMs; actions use it to report dialogs that open after they answered.
+     */
     static Map<String, Object> withSelector(Map<String, Object> a, String... extra) {
-        Map<String, Object> m = pick(a, "selector", "within", "nth");
+        Map<String, Object> m = pick(a, "selector", "within", "nth", "settleMs");
         for (String k : extra) {
             if (a.get(k) != null) {
                 m.put(k, a.get(k));

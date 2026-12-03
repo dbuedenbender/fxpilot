@@ -44,6 +44,7 @@ final class Codes {
     static final String INVALID_SELECTOR = "INVALID_SELECTOR";
     static final String NODE_NOT_FOUND = "NODE_NOT_FOUND";
     static final String NODE_AMBIGUOUS = "NODE_AMBIGUOUS";
+    static final String STALE_UID = "STALE_UID";
     static final String WINDOW_NOT_FOUND = "WINDOW_NOT_FOUND";
     static final String ITEM_NOT_FOUND = "ITEM_NOT_FOUND";
     static final String ROW_NOT_FOUND = "ROW_NOT_FOUND";

@@ -64,4 +64,5 @@ if [ ! -f "$JAR" ]; then
     trap - EXIT
 fi
 
-exec java -jar "$JAR"
+# FXPILOT_JAVA picks the Java that runs the MCP server (11 or newer) when the one on PATH is older.
+exec "${FXPILOT_JAVA:-java}" -jar "$JAR"
