@@ -100,6 +100,10 @@ examples\third-party\controlsfx\testControlsFX.bat -Java C:\path\to\jdk-11\bin\j
 
 All nine plans passed three times in a row with the sampler on Java 21 and once on Java 25 (Windows, FxPilot 1.2.0).
 
+The plans match JavaFX's English button labels in the wizard (`Next`, `Finish`). `startControlsFX.ps1` and
+`testControlsFX.ps1` therefore start the sampler with `-Duser.language=en -Duser.country=US`, so the plans pass on a
+non-English system as well. Start the sampler the same way when you replay the plans by hand.
+
 ## What the sampler shows about FxPilot
 
 Writing the plans found six gaps in FxPilot, all fixed in 1.2.0 (see the changelog): ToggleSwitch could not be

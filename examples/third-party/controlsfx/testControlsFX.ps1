@@ -81,8 +81,11 @@ if ($busy) {
 
 Write-Host "Starting the ControlsFX sampler on port $Port ..."
 try {
+    # The plans match JavaFX's English button labels (Next, Finish). Pin the locale so the replays
+    # pass on a non-English system too.
     $app = Start-Process -FilePath $Java -WindowStyle Minimized -PassThru -ArgumentList @(
-        "`"-javaagent:$FxPilotJar=port=$Port,token=auto`"", "-Dfxpilot.readonly=false", "`"@$argFile`"")
+        "`"-javaagent:$FxPilotJar=port=$Port,token=auto`"", "-Dfxpilot.readonly=false",
+        "-Duser.language=en", "-Duser.country=US", "`"@$argFile`"")
 } catch {
     Exit-Script 2 "Cannot start ${Java}: $_"
 }

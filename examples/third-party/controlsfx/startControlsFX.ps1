@@ -52,7 +52,10 @@ if (-not (Test-Path $FxPilotJar)) {
 $FxPilotJar = (Resolve-Path $FxPilotJar).Path
 
 try {
-    & $Java "-javaagent:$FxPilotJar=port=$Port,token=auto" "-Dfxpilot.readonly=$ReadOnly" "@$argFile" @AppArgs
+    # The plans match JavaFX's English button labels (Next, Finish). Pin the locale so the sampler
+    # behaves the same on a non-English system.
+    & $Java "-javaagent:$FxPilotJar=port=$Port,token=auto" "-Dfxpilot.readonly=$ReadOnly" `
+        "-Duser.language=en" "-Duser.country=US" "@$argFile" @AppArgs
 } catch {
     Exit-Script 1 "Cannot start ${Java}: $_"
 }
