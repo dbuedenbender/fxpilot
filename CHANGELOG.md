@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Claude Code plugin.** `claude plugin marketplace add dbuedenbender/fxpilot` then
+  `claude plugin install fxpilot@fxpilot` installs the MCP server and a skill that explains the setup and the
+  `fx_*` workflow to Claude.
+- **Claude Desktop MCPB.** `fxpilot-1.2.0.mcpb` bundles the MCP server with a Node launcher and the jar; Claude
+  Desktop installs it with one click. It is listed in the official MCP Registry as
+  `io.github.dbuedenbender/fxpilot`.
+- **Agent discovery files.** `llms.txt` and `SKILL.md` give LLMs and standalone agents a compact install and usage
+  guide; `docs/use-with-claude.md` and the GitHub Pages landing page cover Claude Code, Claude Desktop and the app
+  endpoint.
+
 ## [1.2.0] - 2026-12-03
 
 Feature release. It brings over what proved useful in SwingPilot, the Swing port of FxPilot, where agents drive large, older business applications: those apps open dialogs from handlers, validate fields on focus loss, re-sort tables and rarely name their controls. Each change below addresses one of the ways an agent lost track there. Tool names and existing arguments stay compatible; the few behaviour changes are listed under *Changed* with the reason. As allowed by the [release policy](docs/compatibility.md#release-policy), this minor release also makes an unsafe security default safe: the endpoint now requires a token unless `token=none` is set.

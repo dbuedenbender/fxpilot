@@ -1,0 +1,16 @@
+{
+  "name": "fxpilot",
+  "displayName": "FxPilot",
+  "version": "1.2.0",
+  "description": "Drive, inspect and test a running JavaFX application with the FxPilot MCP tools.",
+  "author": {
+    "name": "dbuedenbender",
+    "url": "https://github.com/dbuedenbender"
+  },
+  "homepage": "https://github.com/dbuedenbender/fxpilot",
+  "repository": "https://github.com/dbuedenbender/fxpilot",
+  "license": "Apache-2.0",
+  "keywords": ["javafx", "mcp", "claude", "automation", "ui-testing"],
+  "icon": "./icon.png",
+  "mcpServers": "https://github.com/dbuedenbender/fxpilot/releases/download/v1.2.0/fxpilot-1.2.0.mcpb"
+}

@@ -31,6 +31,11 @@ jobs:
         # before javadoc:javadoc can build the report; otherwise the plugin sees mixed modules.
         run: bash .github/retry-downloads.sh ./mvnw -B -DskipTests compile javadoc:javadoc
 
+      - name: Add the Claude landing page
+        run: |
+          mkdir -p target/reports/apidocs/claude
+          cp docs/landing/index.html target/reports/apidocs/claude/index.html
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
         with:
