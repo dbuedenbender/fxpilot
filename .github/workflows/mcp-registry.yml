@@ -1,0 +1,58 @@
+name: mcp-registry
+
+# Publishes server.json to the official MCP Registry. Runs when a GitHub release is published and can be
+# dispatched manually for a release that predates this workflow (e.g. v1.2.0).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.1
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      - name: Align server.json with the release asset
+        # An MCPB zip is not byte-reproducible (timestamps), so always hash the asset that is actually
+        # attached to the release instead of trusting a hash committed earlier.
+        run: |
+          set -euo pipefail
+          url="$(jq -r '.packages[0].identifier' server.json)"
+          curl --fail --location --silent --show-error --output fxpilot.mcpb "$url"
+          sha="$(sha256sum fxpilot.mcpb | cut -c1-64)"
+          jq --arg sha "$sha" '.packages[0].fileSha256 = $sha' server.json > server.json.tmp
+          mv server.json.tmp server.json
+          echo "MCPB SHA-256: $sha"
+
+      - name: Authenticate with GitHub OIDC
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish server.json
+        run: ./mcp-publisher publish

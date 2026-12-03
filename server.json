@@ -1,0 +1,47 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.dbuedenbender/fxpilot",
+  "title": "FxPilot",
+  "description": "Drive a running JavaFX app from Claude: inspect, click, type and test.",
+  "version": "1.2.0",
+  "websiteUrl": "https://github.com/dbuedenbender/fxpilot",
+  "repository": {
+    "url": "https://github.com/dbuedenbender/fxpilot",
+    "source": "github",
+    "id": "1470915996"
+  },
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/dbuedenbender/fxpilot/releases/download/v1.2.0/fxpilot-1.2.0.mcpb",
+      "version": "1.2.0",
+      "fileSha256": "31f539f04bed363ac1f4fe60f43f1b529a82b7a3a8bf59ee77699c415be53865",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "FXPILOT_URL",
+          "description": "Endpoint inside the running JavaFX app",
+          "isRequired": false,
+          "format": "string",
+          "default": "http://127.0.0.1:8765"
+        },
+        {
+          "name": "FXPILOT_TOKEN",
+          "description": "Static token only when the app uses token=<secret>; leave unset for the generated token file",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": true
+        },
+        {
+          "name": "FXPILOT_TOOLS",
+          "description": "Tool profile: core, standard or all",
+          "isRequired": false,
+          "format": "string",
+          "default": "standard"
+        }
+      ]
+    }
+  ]
+}

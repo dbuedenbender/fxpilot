@@ -1,0 +1,16 @@
+{
+  "name": "fxpilot",
+  "description": "Claude Code plugin for driving and testing JavaFX applications with FxPilot.",
+  "owner": {
+    "name": "dbuedenbender",
+    "url": "https://github.com/dbuedenbender"
+  },
+  "plugins": [
+    {
+      "name": "fxpilot",
+      "source": "./plugins/fxpilot",
+      "description": "Drive, inspect and test a running JavaFX application with the FxPilot MCP tools.",
+      "version": "1.2.0"
+    }
+  ]
+}
