@@ -2,8 +2,8 @@
 
 # SHA-256 of the published default version, so the jar is checked against a value from this repository and not
 # only against a file from the same server. Keep in sync with fxpilot-mcp.cmd and fxpilot-mcp.sh.
-$FxPilotDefaultVersion = "1.1.1"
-$FxPilotDefaultSha256 = "a74747a020d1e0be968e453943da7a3353a7d261f444f79bcdcdbe628598193d"
+$FxPilotDefaultVersion = "1.2.0"
+$FxPilotDefaultSha256 = "305f62b0bd9017150a7ac778d949eb850120d7920248dcc06f4c2e07f643f296"
 
 # Path of a local jar (-Jar, e.g. a build that is not published yet) or of the downloaded one.
 function Resolve-FxPilotJar([string]$Jar, [string]$Version, [string]$Sha256) {
