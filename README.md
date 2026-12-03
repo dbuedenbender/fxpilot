@@ -22,6 +22,22 @@ Requirements: JDK 11 or newer, JavaFX 11 or newer. The jar is compiled for Java 
 
 > **Modular apps:** `fxpilot.jar` is the JPMS module `io.github.dbuedenbender.fxpilot`, which exports `io.github.dbuedenbender.fxpilot` (`FxPilotServer`, `FxPilotAgent`) and `io.github.dbuedenbender.fxpilot.mcp` (`FxPilotMcpServer`). A modular app puts the jar on the module path and adds `requires io.github.dbuedenbender.fxpilot;`; the module brings `jdk.httpserver` along. If a modular app keeps FxPilot on the class path instead, start it with `--add-modules jdk.httpserver`. The package `io.github.dbuedenbender.fxpilot.internal` is shared code between endpoint and MCP server; it is not exported and not part of the API, even though its classes are public on the class path. FxPilot needs no `opens` from the app; only `fx_property` on the app's own classes needs their package exported to `io.github.dbuedenbender.fxpilot` (otherwise 403 `PROPERTY_NOT_ACCESSIBLE`). [`examples/modular-demo`](examples/modular-demo/) shows the setup.
 
+## Use with Claude
+
+| Surface | Install |
+|---|---|
+| **Claude Code plugin** | `claude plugin marketplace add dbuedenbender/fxpilot` then `claude plugin install fxpilot@fxpilot` |
+| **Claude Desktop** | Open `fxpilot-1.2.0.mcpb` from the [latest release](https://github.com/dbuedenbender/fxpilot/releases/latest) |
+| **Manual MCP** | `claude mcp add --scope user fxpilot -e FXPILOT_URL=http://127.0.0.1:8765 -- java -jar C:\path\to\fxpilot.jar` |
+
+The plugin and the Desktop bundle include an install guide for Claude. The app still needs the endpoint:
+`-javaagent:fxpilot.jar=port=8765` or the Maven dependency with `FxPilotServer.startIfEnabled()` and
+`-Dfxpilot.port=8765`. Then ask Claude to call `fx_health` and `fx_get_view`.
+
+The plugin is discoverable as `io.github.dbuedenbender/fxpilot` in the official MCP Registry. Details, safety
+settings and troubleshooting: [`docs/use-with-claude.md`](docs/use-with-claude.md) and the
+[Claude setup page](https://dbuedenbender.github.io/fxpilot/claude/).
+
 ## Quick start
 
 1. Start a JavaFX app with the agent:
@@ -501,7 +517,7 @@ The MCP server is part of the jar, so `mvnw.cmd verify` compiles and tests it.
 
 `mvnw.cmd -Prelease,sbom deploy` signs the artifacts, writes a CycloneDX SBOM (`target/bom.json`) and uploads everything to the Central Portal. `autoPublish` is `false`, so review the deployment in the portal and release it there. Versioning follows the [release policy](docs/compatibility.md#release-policy).
 
-The workflow `.github/workflows/release.yml` does the same for `v*` tags and publishes only on the tag that matches `project.version` (`v1.2.0` for `1.2.0`); a manual dispatch from a branch fails before anything is deployed. It also attaches the jar, sources, Javadoc, SBOM and SHA-256 checksums to a draft GitHub release, signs the jars and the SBOM with cosign and attests their build provenance. The build workflow runs a gitleaks secret scan over the full history. Required repository secrets:
+The workflow `.github/workflows/release.yml` does the same for `v*` tags and publishes only on the tag that matches `project.version` (`v1.2.0` for `1.2.0`); a manual dispatch from a branch fails before anything is deployed. It also builds the `fxpilot-<version>.mcpb` Claude Desktop extension and attaches the jar, sources, Javadoc, SBOM, MCPB and SHA-256 checksums to a draft GitHub release, signs them with cosign and attests their build provenance. The `mcp-registry` workflow publishes `server.json` to the official MCP Registry. The build workflow runs a gitleaks secret scan over the full history. Required repository secrets:
 
 | Secret | Purpose |
 |---|---|

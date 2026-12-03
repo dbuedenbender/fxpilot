@@ -85,6 +85,10 @@ jobs:
         # sbom adds target/bom.json; the release artifacts are attached to the GitHub release below.
         run: ./mvnw -B -Prelease,sbom deploy
 
+      - name: Build MCPB bundle
+        if: steps.central.outputs.enabled == 'true'
+        run: bash scripts/build-mcpb.sh "${{ steps.version.outputs.version }}" target/fxpilot.jar
+
       - name: Collect release artifacts
         if: steps.central.outputs.enabled == 'true'
         run: |
@@ -92,14 +96,15 @@ jobs:
           OUT="release/$VERSION"
           mkdir -p "$OUT"
           cp target/fxpilot.jar target/fxpilot-sources.jar target/fxpilot-javadoc.jar "$OUT/"
+          cp "target/fxpilot-$VERSION.mcpb" "$OUT/"
           cp target/*.asc "$OUT/" 2>/dev/null || true
           cp target/bom.json "$OUT/fxpilot-sbom.json"
           cp LICENSE NOTICE README.md CHANGELOG.md "$OUT/"
           cd "$OUT"
-          for f in *.jar fxpilot-sbom.json; do
+          for f in *.jar *.mcpb fxpilot-sbom.json; do
             sha256sum "$f" | cut -c1-64 > "$f.sha256"
           done
-          sha256sum *.jar fxpilot-sbom.json > SHA256SUMS
+          sha256sum *.jar *.mcpb fxpilot-sbom.json > SHA256SUMS
 
       - name: Install cosign
         if: steps.central.outputs.enabled == 'true'
@@ -109,7 +114,7 @@ jobs:
         if: steps.central.outputs.enabled == 'true'
         run: |
           VERSION="${{ steps.version.outputs.version }}"
-          for f in release/$VERSION/*.jar release/$VERSION/fxpilot-sbom.json; do
+          for f in release/$VERSION/*.jar release/$VERSION/*.mcpb release/$VERSION/fxpilot-sbom.json; do
             cosign sign-blob --yes --bundle "$f.bundle" "$f"
           done
 
@@ -117,7 +122,7 @@ jobs:
         if: steps.central.outputs.enabled == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: 'release/${{ steps.version.outputs.version }}/*.jar'
+          subject-path: 'release/${{ steps.version.outputs.version }}/*'
 
       - name: Attach to the GitHub release
         if: steps.central.outputs.enabled == 'true'
