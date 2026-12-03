@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "fxpilot": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/server/index.js"],
+      "env": {
+        "FXPILOT_URL": "${user_config.fxpilot_url}",
+        "FXPILOT_TOKEN": "${user_config.fxpilot_token}",
+        "FXPILOT_TOOLS": "${user_config.fxpilot_tools}",
+        "FXPILOT_JAVA": "${user_config.java}"
+      }
+    }
+  }
+}
