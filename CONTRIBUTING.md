@@ -8,7 +8,7 @@ Requirements:
 
 - JDK 21 to run the tests (the library itself targets JDK 11)
 - JDK 17 is enough to build/package the library
-- Maven 3.8 or newer, or the wrapper in this repository (`mvnw.cmd` on Windows, `./mvnw` elsewhere), which pins Maven 3.9.16
+- Maven 3.8 or newer, or the wrapper in this repository (`mvnw.cmd` on Windows, `./mvnw` elsewhere), which pins Maven 3.10.2
 - JavaFX 11 or newer for running examples
 
 The UI tests run headless with Monocle on JavaFX 21; nothing has to be installed for that. Monocle 21 is compiled for Java 21, so `mvnw.cmd verify` on JDK 17 fails with `UnsupportedClassVersionError`. Point `JAVA_HOME` at a JDK 21, or use `mvnw.cmd -DskipTests clean package` on JDK 17. CI does both: `package` on JDK 17 and `verify` on JDK 21.
