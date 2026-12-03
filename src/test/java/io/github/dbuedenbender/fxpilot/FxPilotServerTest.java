@@ -71,7 +71,7 @@ class FxPilotServerTest {
 
     @Test
     void bindsToLoopbackOnTheGivenPort() {
-        FxPilotServer.start(0, null);
+        FxPilotServer.start(0, "none");
         assertTrue(FxPilotServer.isRunning());
         assertTrue(FxPilotServer.port() > 0);
     }
@@ -103,7 +103,7 @@ class FxPilotServerTest {
 
     @Test
     void rejectsPostWithoutClientHeaderWhenNoTokenIsSet() throws Exception {
-        FxPilotServer.start(0, null);
+        FxPilotServer.start(0, "none");
         HttpRequest req = HttpRequest.newBuilder(URI.create(url("/click")))
                 .timeout(Duration.ofSeconds(5))
                 .header("Content-Type", "application/x-www-form-urlencoded")
@@ -116,7 +116,7 @@ class FxPilotServerTest {
 
     @Test
     void requiresPostForActions() throws Exception {
-        FxPilotServer.start(0, null);
+        FxPilotServer.start(0, "none");
         HttpResponse<String> r = get("/click?selector=okButton", null);
         assertEquals(405, r.statusCode());
         assertTrue(r.body().contains("\"code\":\"METHOD_NOT_ALLOWED\""));
@@ -124,7 +124,7 @@ class FxPilotServerTest {
 
     @Test
     void rejectsOversizedBody() throws Exception {
-        FxPilotServer.start(0, null);
+        FxPilotServer.start(0, "none");
         HttpResponse<String> r = post("/setText", "text=" + "x".repeat(1 << 20));
         assertEquals(413, r.statusCode());
         assertTrue(r.body().contains("\"code\":\"BODY_TOO_LARGE\""));
@@ -132,7 +132,7 @@ class FxPilotServerTest {
 
     @Test
     void unknownEndpointReturns404() throws Exception {
-        FxPilotServer.start(0, null);
+        FxPilotServer.start(0, "none");
         HttpResponse<String> r = get("/does-not-exist", null);
         assertEquals(404, r.statusCode());
         assertTrue(r.body().contains("\"code\":\"UNKNOWN_ENDPOINT\""));
@@ -142,7 +142,7 @@ class FxPilotServerTest {
     void readOnlyModeRejectsActions() throws Exception {
         System.setProperty("fxpilot.readonly", "true");
         try {
-            FxPilotServer.start(0, null);
+            FxPilotServer.start(0, "none");
             HttpResponse<String> r = post("/click", "selector=okButton");
             assertEquals(403, r.statusCode());
             assertTrue(r.body().contains("\"code\":\"READ_ONLY\""));
@@ -154,7 +154,7 @@ class FxPilotServerTest {
 
     @Test
     void unknownExtendedOperationReturnsInvalidOperation() throws Exception {
-        FxPilotServer.start(0, null);
+        FxPilotServer.start(0, "none");
         HttpResponse<String> r = post("/exec", "op=doesNotExist");
         assertEquals(400, r.statusCode());
         assertTrue(r.body().contains("\"code\":\"INVALID_OPERATION\""));
@@ -162,7 +162,7 @@ class FxPilotServerTest {
 
     @Test
     void missingParameterHasBadRequestCode() throws Exception {
-        FxPilotServer.start(0, null);
+        FxPilotServer.start(0, "none");
         HttpResponse<String> r = post("/setText", "");
         assertEquals(400, r.statusCode());
         assertTrue(r.body().contains("\"code\":\"BAD_REQUEST\""));
@@ -187,7 +187,7 @@ class FxPilotServerTest {
 
     @Test
     void rejectsForeignHostHeaderAgainstDnsRebinding() throws Exception {
-        FxPilotServer.start(0, null);
+        FxPilotServer.start(0, "none");
         String response = rawStatusLine("GET /does-not-exist HTTP/1.1\r\nHost: evil.example:" + FxPilotServer.port()
                 + "\r\nConnection: close\r\n\r\n");
         assertTrue(response.startsWith("HTTP/1.1 403"), response);
@@ -204,7 +204,7 @@ class FxPilotServerTest {
 
     @Test
     void acceptsLoopbackHostNames() throws Exception {
-        FxPilotServer.start(0, null);
+        FxPilotServer.start(0, "none");
         for (String host : new String[]{"localhost", "127.0.0.1", "[::1]", "LOCALHOST"}) {
             String response = rawStatusLine("GET /does-not-exist HTTP/1.1\r\nHost: " + host + ":" + FxPilotServer.port()
                     + "\r\nConnection: close\r\n\r\n");
@@ -217,7 +217,7 @@ class FxPilotServerTest {
 
     @Test
     void rejectsRequestsWithOriginHeader() throws Exception {
-        FxPilotServer.start(0, null);
+        FxPilotServer.start(0, "none");
         HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(url("/health")))
                 .timeout(Duration.ofSeconds(5)).header("Origin", "http://evil.example").GET().build(),
                 HttpResponse.BodyHandlers.ofString());
@@ -227,7 +227,7 @@ class FxPilotServerTest {
 
     @Test
     void rejectsMethodsOtherThanGetAndPost() throws Exception {
-        FxPilotServer.start(0, null);
+        FxPilotServer.start(0, "none");
         HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(url("/health")))
                 .timeout(Duration.ofSeconds(5)).method("OPTIONS", HttpRequest.BodyPublishers.noBody()).build(),
                 HttpResponse.BodyHandlers.ofString());
@@ -249,6 +249,21 @@ class FxPilotServerTest {
             assertEquals(404, get("/does-not-exist", token).statusCode());
             FxPilotServer.stop();
             assertFalse(Files.exists(file));
+        } finally {
+            System.clearProperty("fxpilot.tokenDir");
+        }
+    }
+
+    @Test
+    void tokenDefaultsToAutoSoRequestsNeedTheGeneratedToken(@TempDir Path dir) throws Exception {
+        System.setProperty("fxpilot.tokenDir", dir.toString());
+        try {
+            FxPilotServer.start(0, null);
+            Path file = dir.resolve(FxPilotServer.port() + ".token");
+            assertTrue(Files.exists(file));
+            String token = Files.readString(file).trim();
+            assertEquals(401, get("/does-not-exist", null).statusCode());
+            assertEquals(404, get("/does-not-exist", token).statusCode());
         } finally {
             System.clearProperty("fxpilot.tokenDir");
         }
