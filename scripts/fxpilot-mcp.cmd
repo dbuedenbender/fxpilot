@@ -23,4 +23,6 @@ if not exist "%JAR%" (
     if errorlevel 1 exit /b 1
 )
 
-java -jar "%JAR%"
+rem FXPILOT_JAVA picks the Java that runs the MCP server (11 or newer) when the one on PATH is older.
+if "%FXPILOT_JAVA%"=="" set "FXPILOT_JAVA=java"
+"%FXPILOT_JAVA%" -jar "%JAR%"

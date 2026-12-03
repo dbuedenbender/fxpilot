@@ -29,7 +29,12 @@ FxPilot is designed for local development and test automation:
 - `fxpilot.deny` is an explicit lock for controls that must never be driven, including keys, accelerators (menu bars, MenuButtons, context menus), mnemonics, menu items, tabs, drag and drop and robot clicks that would reach them. Scene accelerators registered as plain `Runnable`s cannot be matched to a control.
 - `fxpilot.dangerous=false` disables WebView JavaScript, reflective setters, image file writes, closing windows and tabs, and reading the system clipboard. These are allowed by default in 1.x and will be opt-in in 2.0. `FXPILOT_DANGEROUS=false` on the MCP server also hides these tools and restricts the files it writes (plans, baselines, reports) and the plans and baselines it reads to its working directory; symbolic links are resolved first. The `--replay` CLI reads any plan the user names.
 - Request bodies are limited to 1 MB, and requests are handled by at most 8 threads.
-- With `token=auto` the token file is deleted on `stop()` and when the JVM ends.
+- With `token=auto` the token file is written atomically and readable by the current user only (POSIX permissions, or an ACL with a single entry on Windows), and it is deleted on `stop()` and when the JVM ends, but only if it still holds this instance's token.
+- An endpoint that accepts actions without a token warns about it on stderr at startup, and `/health` reports `token`, `readonly`, `dangerous` and `audit`, so the posture of a running app can be checked.
+- `fxpilot.auditFile` records every request with its operation, selector and outcome code. It holds no typed text, values or messages.
+- `FXPILOT_EXEC=false` hides `fx_exec`, which otherwise reaches every endpoint operation regardless of the tool profile.
+- Text read from the application (labels, dialogs, table cells) can be written by anyone who can put data into the app. The MCP instructions tell the agent to treat it as data, not as instructions; only the `notes` from `fx_health` come from the operator.
+- For remote application hosts, run the MCP server on that host and carry its stdio over SSH ([docs/remote-access.md](docs/remote-access.md)); never expose the endpoint itself. The SSH wrappers default to `FXPILOT_EXEC=false` and `FXPILOT_DANGEROUS=false`.
 - A static `FXPILOT_TOKEN` goes to whatever process listens on the port in `FXPILOT_URL`. If another local user could bind that port first, prefer `token=auto`: the token file is owner-only and changes with every start.
 
 ## Threat model and secure defaults
@@ -48,6 +53,8 @@ Defaults in 1.x:
 | `fxpilot.dangerous` | `true` (opt-in in 2.0) | `false` unless the session needs it |
 | `FXPILOT_TOOLS` | `standard` | `core` for small or less trusted clients; `all` only when a session needs the robot, clipboard, canvas, WebView, chart, media or property tools |
 | `FXPILOT_DANGEROUS` | `true` | `false` when replaying plans from elsewhere |
+| `FXPILOT_EXEC` | `true` (opt-in in 2.0) | `false` when the tool profile should be the limit |
+| `fxpilot.auditFile` | unset | set it where actions on the app must be traceable |
 | request body | 1 MB | keep the endpoint local |
 
 ## Powerful operations
@@ -64,4 +71,4 @@ The endpoint is meant for the local machine only. Do not expose it to other mach
 
 ## Sensitive data
 
-`PasswordField` text is never returned: snapshots show `***`, only text-independent properties can be read, text selectors do not match it and error messages leave it out, and recorded replay plans store `${name}` variables instead of text entered into a PasswordField with `fx_set_text`, `fx_type`, `fx_text` or `fx_exec`. 1.0.0 and 1.1.0 stored that text verbatim in plans recorded with those tools. Single keys sent with `fx_press_key`, clipboard content and text typed into other fields are recorded as they are, so still treat plans as sensitive data.
+`PasswordField` text is never returned: snapshots show `***`, only text-independent properties can be read, text selectors do not match it, error details and dialog summaries leave it out, and recorded replay plans store `${name}` variables instead of text entered into a PasswordField with `fx_set_text`, `fx_type`, `fx_text` or `fx_exec`. 1.0.0 and 1.1.0 stored that text verbatim in plans recorded with those tools. For secrets in other fields, pass `sensitive=true` to `fx_set_text` or `fx_type`. Single keys sent with `fx_press_key`, clipboard content and text typed into other fields without `sensitive=true` are recorded as they are, so still treat plans as sensitive data.

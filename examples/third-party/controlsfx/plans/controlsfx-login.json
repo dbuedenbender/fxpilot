@@ -1,0 +1,17 @@
+{
+  "fxpilot": "1.2.0",
+  "planVersion": 1,
+  "name": "controlsfx-login",
+  "steps": [
+    {"tool": "fx_set_text", "args": {"selector": ".search-box", "text": "Dialogs"}},
+    {"tool": "fx_select", "args": {"selector": "TreeView", "index": 2}},
+    {"tool": "fx_select", "args": {"selector": "TabPane", "value": "Sample"}},
+    {"tool": "fx_wait_for", "args": {"selector": "text=Login", "visible": true, "timeoutMs": 10000}},
+    {"tool": "fx_click", "args": {"selector": "text=Login"}},
+    {"tool": "fx_set_text", "args": {"selector": "CustomTextField", "within": "DialogPane", "text": "pilot"}},
+    {"tool": "fx_set_text", "args": {"selector": "CustomPasswordField", "within": "DialogPane", "text": "${password}"}},
+    {"tool": "fx_click", "args": {"selector": "text=Login", "within": "DialogPane"}},
+    {"tool": "fx_assert", "args": {"selector": "DialogPane", "exists": false}},
+    {"tool": "fx_set_text", "args": {"selector": ".search-box", "text": ""}}
+  ]
+}

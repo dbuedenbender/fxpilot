@@ -29,12 +29,40 @@ import java.util.function.Consumer;
 final class FxThread {
 
     private static final long QUERY_TIMEOUT_MS = 10_000;
-    private static final long ACTION_WAIT_MS = 2_000;
+    static final long ACTION_WAIT_MS = 2_000;
+    /** How long {@link #pending()} waits for the nested event loop of a modal dialog to answer. */
+    private static final long DIALOG_QUERY_MS = 1_000;
 
     private FxThread() {
     }
 
+    /**
+     * How long an action waits before it answers {@code pending}: {@code fxpilot.actionTimeoutMs} /
+     * {@code FXPILOT_ACTION_TIMEOUT_MS}, 100 ms to 60 s, default 2 s. Slow handlers (a database call behind a
+     * button) otherwise look like a modal dialog.
+     */
+    static long actionTimeoutMs() {
+        String raw = System.getProperty("fxpilot.actionTimeoutMs", System.getenv("FXPILOT_ACTION_TIMEOUT_MS"));
+        if (raw == null || raw.isBlank()) {
+            return ACTION_WAIT_MS;
+        }
+        try {
+            return Math.max(100, Math.min(60_000, Long.parseLong(raw.trim())));
+        } catch (NumberFormatException e) {
+            return ACTION_WAIT_MS;
+        }
+    }
+
+    static boolean strictSelectors() {
+        String raw = System.getProperty("fxpilot.strictSelectors", System.getenv("FXPILOT_STRICT"));
+        return raw != null && Boolean.parseBoolean(raw.trim());
+    }
+
     static <T> T query(Callable<T> task) {
+        return query(task, QUERY_TIMEOUT_MS);
+    }
+
+    private static <T> T query(Callable<T> task, long timeoutMs) {
         if (Platform.isFxApplicationThread()) {
             try {
                 return task.call();
@@ -53,9 +81,9 @@ final class FxThread {
             }
         });
         try {
-            return future.get(QUERY_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            return future.get(timeoutMs, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
-            throw new FxPilotException(504, Codes.FX_THREAD_TIMEOUT, "FX thread did not respond within " + QUERY_TIMEOUT_MS + " ms");
+            throw new FxPilotException(504, Codes.FX_THREAD_TIMEOUT, "FX thread did not respond within " + timeoutMs + " ms");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new FxPilotException(500, Codes.INTERRUPTED, "interrupted");
@@ -98,11 +126,19 @@ final class FxThread {
             if (requireEnabled && node.isDisabled()) {
                 throw new FxPilotException(409, Codes.NODE_DISABLED, "Node '" + selector + "' is disabled");
             }
-            if (all.size() > 1 && !disambiguated && Boolean.parseBoolean(System.getProperty("fxpilot.strictSelectors",
-                    String.valueOf(System.getenv("FXPILOT_STRICT"))))) {
+            if (all.size() > 1 && !disambiguated && strictSelectors()) {
+                Map<String, Object> details = new LinkedHashMap<>();
+                details.put("selector", selector);
+                if (within != null) {
+                    details.put("within", within);
+                }
+                details.put("matches", all.size());
+                details.put("candidates", Selectors.candidates(all, 5));
+                details.put("hint", "Use a more specific selector, nth=<index>, uid=<uid of a candidate>, "
+                        + "or call fx_find to list them.");
                 throw new FxPilotException(409, Codes.NODE_AMBIGUOUS, "Selector '" + selector + "' matches "
                         + all.size() + " nodes: " + Selectors.describe(all, 5)
-                        + ". Use a more specific selector, nth=<index>, or call fx_find to list them.");
+                        + ". Use a more specific selector, nth=<index>, or call fx_find to list them.", details);
             }
             DenyList.checkDenied(selector, node);
             action.accept(node);
@@ -157,7 +193,7 @@ final class FxThread {
 
     private static boolean awaitAction(CompletableFuture<?> done) {
         try {
-            done.get(ACTION_WAIT_MS, TimeUnit.MILLISECONDS);
+            done.get(actionTimeoutMs(), TimeUnit.MILLISECONDS);
             return true;
         } catch (TimeoutException e) {
             return false;
@@ -177,11 +213,30 @@ final class FxThread {
         }
     }
 
-    private static Map<String, Object> pending() {
+    /**
+     * The answer for an action that has not returned. A modal dialog opened with {@code showAndWait} runs a nested
+     * event loop, so its title, text and buttons can still be read; they go into the answer, so the agent sees the
+     * dialog (often an error or a confirmation) before it sends the next action.
+     */
+    static Map<String, Object> pending() {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("status", "pending");
-        result.put("hint", "The FX thread is still busy, probably a modal dialog or a long-running handler. "
-                + "Call list_windows or screenshot to see what is open.");
+        List<Map<String, Object>> dialogs = null;
+        try {
+            dialogs = query(() -> Dialogs.modalDialogs(Set.of()), DIALOG_QUERY_MS);
+        } catch (FxPilotException e) {
+            // the FX thread is busy inside a handler, not in a dialog's nested event loop
+        }
+        if (dialogs != null && !dialogs.isEmpty()) {
+            result.put("pendingReason", "modal-dialog");
+            result.put("dialogs", dialogs);
+            result.put("hint", "The action opened a modal dialog and waits for it. Read the dialog and answer it "
+                    + "(fx_window action=accept|dismiss or click one of its buttons) before any other action.");
+        } else {
+            result.put("pendingReason", "handler");
+            result.put("hint", "The FX thread is still busy, probably a modal dialog or a long-running handler. "
+                    + "Call fx_list_windows or fx_screenshot to see what is open.");
+        }
         return result;
     }
 

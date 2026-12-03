@@ -47,7 +47,7 @@ class EndpointExtendedTest extends UiTestBase {
 
     @Test
     void selectionOperations() throws Exception {
-        ok("/exec", "op", "selectRows", "selector", "list", "indices", "0,2");
+        ok("/exec", "op", "selectRows", "selector", "list", "indices", "0,2", "force", "true");
         assertTrue(read("/node", "selector", "list").contains("\"selectedIndices\":[0,2]"));
         ok("/exec", "op", "clearSelection", "selector", "list");
         assertTrue(read("/node", "selector", "list").contains("\"selectedIndices\":[]"));

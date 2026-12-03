@@ -15,20 +15,31 @@
  */
 package io.github.dbuedenbender.fxpilot;
 
-/** Error with an HTTP status and a stable {@link Codes} code. */
+import java.util.Map;
+
+/**
+ * Error with an HTTP status and a stable {@link Codes} code. Optional {@code details} (candidates, hints)
+ * are returned next to {@code error} and {@code code}, so a client can recover without parsing the message.
+ */
 final class FxPilotException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     final int status;
     final String code;
+    final transient Map<String, Object> details;
 
     FxPilotException(int status, String message) {
-        this(status, null, message);
+        this(status, null, message, null);
     }
 
     FxPilotException(int status, String code, String message) {
+        this(status, code, message, null);
+    }
+
+    FxPilotException(int status, String code, String message, Map<String, Object> details) {
         super(message);
         this.status = status;
         this.code = code == null ? Codes.forStatus(status) : code;
+        this.details = details;
     }
 }

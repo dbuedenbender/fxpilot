@@ -5,6 +5,28 @@
 $FxPilotDefaultVersion = "1.1.1"
 $FxPilotDefaultSha256 = "a74747a020d1e0be968e453943da7a3353a7d261f444f79bcdcdbe628598193d"
 
+# Path of a local jar (-Jar, e.g. a build that is not published yet) or of the downloaded one.
+function Resolve-FxPilotJar([string]$Jar, [string]$Version, [string]$Sha256) {
+    if ($Jar) {
+        return (Resolve-Path $Jar).Path
+    }
+    return Get-FxPilotJar -Version $Version -Sha256 $Sha256
+}
+
+# The MCP server needs Java 11 or newer; machines that run an old application often have Java 8 on PATH.
+function Assert-Java11([string]$Java) {
+    $out = & cmd /c "`"$Java`" -version 2>&1"
+    $line = ($out | Select-Object -First 1)
+    if ($LASTEXITCODE -ne 0 -or $line -notmatch 'version "(\d+)(\.(\d+))?') {
+        throw "cannot run '$Java'; pass -Java C:\path\to\jdk-11\bin\java.exe"
+    }
+    $major = [int]$Matches[1]
+    if ($major -eq 1) { $major = [int]$Matches[3] }
+    if ($major -lt 11) {
+        throw "'$Java' is Java $major; the FxPilot MCP server needs Java 11 or newer. Pass -Java C:\path\to\jdk-11\bin\java.exe"
+    }
+}
+
 # Returns the path of the cached jar. Another version is checked against $Sha256 or, without it, against the
 # .sha256 file Maven Central publishes next to the jar.
 function Get-FxPilotJar {

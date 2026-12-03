@@ -93,6 +93,12 @@ final class ToolCatalog {
     private static volatile Profile profile = parseProfile(System.getenv("FXPILOT_TOOLS"));
     private static volatile boolean dangerousAllowed = !"false".equalsIgnoreCase(
             String.valueOf(System.getenv("FXPILOT_DANGEROUS")).trim());
+    /**
+     * {@code FXPILOT_EXEC=false} hides fx_exec, which reaches every endpoint operation and so bypasses the tool
+     * profile. On by default in 1.x for compatibility.
+     */
+    private static volatile boolean execAllowed = !"false".equalsIgnoreCase(
+            String.valueOf(System.getenv("FXPILOT_EXEC")).trim());
 
     private ToolCatalog() {
     }
@@ -115,12 +121,22 @@ final class ToolCatalog {
         dangerousAllowed = allowDangerous;
     }
 
+    /** For tests; the server reads FXPILOT_EXEC at startup. */
+    static void configureExec(boolean allowExec) {
+        execAllowed = allowExec;
+    }
+
+    static boolean execAllowed() {
+        return execAllowed;
+    }
+
     static Profile profile() {
         return profile;
     }
 
     static boolean enabled(Entry e) {
-        return e.profile.ordinal() <= profile.ordinal() && (e.kind != Kind.DANGEROUS || dangerousAllowed);
+        return e.profile.ordinal() <= profile.ordinal() && (e.kind != Kind.DANGEROUS || dangerousAllowed)
+                && (execAllowed || !"fx_exec".equals(e.name));
     }
 
     /** Definitions for {@code tools/list}: the tools of the active profile. */
@@ -141,6 +157,11 @@ final class ToolCatalog {
     static boolean isRecorded(String tool) {
         Entry e = ENTRIES.get(tool);
         return e != null && e.recorded;
+    }
+
+    /** The entry of a tool, or null for an unknown name. */
+    static Entry entry(String tool) {
+        return ENTRIES.get(tool);
     }
 
     private static List<Entry> define() {
@@ -203,15 +224,23 @@ final class ToolCatalog {
 
         Map<String, Object> setText = selectorProps("Target text input");
         setText.put("text", prop("string", "New text"));
+        setText.put("commit", commitProp());
+        setText.put("typed", prop("boolean", "Clear the field and type the text key by key, for fields that react only "
+                + "to typed input (e.g. filters or auto-completion)"));
+        setText.put("sensitive", sensitiveProp());
         t.add(tool("fx_set_text", Profile.CORE, Kind.WRITE, RECORDED,
-                (a, base) -> Results.text(EndpointClient.post("/setText", ToolHandlers.withSelector(a, "text"), base)),
-                "Replace the text of a TextField/TextArea and fire a KEY_RELEASED event so onKeyReleased handlers run.",
+                (a, base) -> Results.text(EndpointClient.post("/setText",
+                        ToolHandlers.withSelector(a, "text", "commit", "typed"), base)),
+                "Replace the text of a TextField/TextArea and fire a KEY_RELEASED event so onKeyReleased handlers run. "
+                + "Many forms only take a value on ENTER or when the field loses focus: use commit=enter|tab|focus.",
                 setText, "selector", "text"));
 
         Map<String, Object> type = selectorProps("Target text input");
         type.put("text", prop("string", "Text to type"));
+        type.put("commit", commitProp());
+        type.put("sensitive", sensitiveProp());
         t.add(tool("fx_type", Profile.CORE, Kind.WRITE, RECORDED,
-                (a, base) -> Results.text(EndpointClient.post("/type", ToolHandlers.withSelector(a, "text"), base)),
+                (a, base) -> Results.text(EndpointClient.post("/type", ToolHandlers.withSelector(a, "text", "commit"), base)),
                 "Type text character by character (KEY_PRESSED/KEY_TYPED/KEY_RELEASED) at the end of a text input.",
                 type, "selector", "text"));
 
@@ -380,7 +409,9 @@ final class ToolCatalog {
                         "variables", "object", "Values for ${name} placeholders",
                         "retries", "integer", "Retries per step (default 0)",
                         "screenshotOnFailure", "boolean", "Save fxpilot/failure-step-N.png",
-                        "junitReport", "string", "Optional JUnit XML report path")));
+                        "junitReport", "string", "Optional JUnit XML report path",
+                        "dryRun", "boolean", "Only check the plan and its variables; nothing is sent to the app",
+                        "listSteps", "boolean", "Only list the steps (implies dryRun)")));
 
         t.add(tool("fx_exec", Profile.CORE, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.execGeneric(a, base),
@@ -437,21 +468,36 @@ final class ToolCatalog {
         t.add(tool("fx_select_rows", Profile.ALL, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.exec("selectRows", a, base),
                 "Select several rows/items in a ListView, TableView, TreeView or TreeTableView.",
-                props("selector", "string", "Target control", "indices", "string", "Comma/space separated indices"),
+                props("selector", "string", "Target control", "indices", "string", "Comma/space separated indices",
+                        "force", "boolean", "Switch a single-selection control to multiple selection (default false)"),
                 "selector", "indices"));
         t.add(tool("fx_selection", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.selection(a, base),
                 "Selection operations: rows (indices), all or clear.",
                 props("selector", "string", "Target control", "action", "string", "rows, all or clear",
-                        "indices", "string", "Comma/space separated indices"), "selector", "action"));
+                        "indices", "string", "Comma/space separated indices",
+                        "force", "boolean", "rows: switch a single-selection control to multiple selection"),
+                "selector", "action"));
+        Map<String, Object> table = props("selector", "string", "Table control", "action", "string",
+                "rows, diff, cell, edit, cellSet, sort, column, select, scroll",
+                "column", "string", "Column text or index", "value", "string", "Value",
+                "order", "string", "ASCENDING or DESCENDING",
+                "where", "string", "rows: report the indices of rows matching Column=Value[;Column=Value] as 'matches'",
+                "cells", "boolean", "rows: also return the cells of each row as a list",
+                "from", "integer", "rows: first row index (default 0)",
+                "to", "integer", "rows: last row index",
+                "limit", "integer", "rows: maximum rows (default 1000, max 5000)",
+                "snapshot", "string", "rows: keep the rows under this name for a later diff; diff: name to compare "
+                        + "with (default 'default')",
+                "key", "string", "diff: header of a column that identifies a row, so re-sorted rows count as unchanged");
+        table.put("row", Map.of("type", List.of("integer", "string"), "description",
+                "Row index, or the row's content as Column=Value[;Column=Value] (stays valid when the app re-sorts)"));
         t.add(tool("fx_table", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.table(a, base),
-                "TableView/TreeTableView operations: cell read, edit, set, sort, column, select or scroll.",
-                props("selector", "string", "Table control", "action", "string",
-                        "cell, edit, cellSet, sort, column, select, scroll", "row", "integer", "Row index",
-                        "column", "string", "Column text or index", "value", "string", "Value",
-                        "order", "string", "ASCENDING or DESCENDING"),
-                "selector", "action"));
+                "TableView/TreeTableView operations: rows (read rows, optionally filtered or as a snapshot), diff "
+                + "(added/removed/changed rows since a snapshot), cell read, edit, cellSet, sort, column, select or scroll. "
+                + "Address rows by content (row=Order=4711) when the app sorts or inserts rows.",
+                table, "selector", "action"));
         t.add(tool("fx_tree", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.exec("tree", a, base),
                 "TreeView/TreeTableView operations: expandAll, collapseAll, expand or collapse.",
@@ -484,9 +530,12 @@ final class ToolCatalog {
                 props("selector", "string", "Target node", "item", "string", "Menu item text (optional)"), "selector"));
         t.add(tool("fx_window", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.exec("window", a, base),
-                "Window actions: focus, close, iconify, restore, maximize, unmaximize, move, resize, accept, dismiss.",
+                "Window actions: focus, close, iconify, restore, maximize, unmaximize, move, resize, accept, dismiss. "
+                + "close asks the window like its title bar X (the app may veto, see stillOpen); accept and dismiss "
+                + "press the dialog's confirming or cancelling button.",
                 props("window", "string", "Window index or title:<text>", "action", "string", "Window action",
-                        "x", "number", "X", "y", "number", "Y", "width", "number", "Width", "height", "number", "Height"),
+                        "x", "number", "X", "y", "number", "Y", "width", "number", "Width", "height", "number", "Height",
+                        "force", "boolean", "close: hide the window without asking its onCloseRequest handler"),
                 "action"));
         t.add(tool("fx_property", Profile.ALL, Kind.DANGEROUS, RECORDED,
                 (a, base) -> ToolHandlers.property(a, base),
@@ -527,10 +576,14 @@ final class ToolCatalog {
                 "Wait for the FX thread to process queued work (best effort).", props()));
         t.add(tool("fx_retry", Profile.STANDARD, Kind.WRITE, NOT_RECORDED,
                 (a, base) -> ToolHandlers.retryTool(a),
-                "Call a tool repeatedly until it succeeds or the attempt limit is reached.",
+                "Call a tool repeatedly until it succeeds or the attempt limit is reached. A tool that changes the UI "
+                + "is retried only after errors that show nothing happened (NODE_NOT_FOUND, NODE_AMBIGUOUS, "
+                + "NODE_DISABLED, ...), so a click that failed half-way cannot fire twice; force=true retries every error.",
                 props("tool", "string", "Tool name", "args", "object", "Tool arguments",
                         "attempts", "integer", "Maximum attempts, default 3",
-                        "delayMs", "integer", "Delay between attempts, default 300"), "tool"));
+                        "delayMs", "integer", "Delay between attempts, default 300",
+                        "force", "boolean", "Also retry errors after which the action may have happened (default false)"),
+                "tool"));
         return t;
     }
 
@@ -538,12 +591,24 @@ final class ToolCatalog {
     private static Map<String, Object> selectorProps(String selectorDescription) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("selector", prop("string", selectorDescription
-                + " Also accepts id=<exact fx:id>[@<n>], accessible=<text>, label=<text> and ref=<path>."));
+                + " Also accepts id=<exact fx:id>[@<n>], accessible=<text>, label=<text>, tooltip=<text> (icon-only "
+                + "buttons), ref=<path> and uid=<stable handle from fx_get_view or fx_find>."));
         m.put("within", prop("string", "Only search inside the first match of this selector"));
         m.put("nth", prop("string", "0-based match index or 'last' (default: first match)"));
         m.put("requireVisible", prop("boolean", "Fail when the node is hidden"));
         m.put("requireEnabled", prop("boolean", "Fail when the node is disabled"));
+        m.put("settleMs", prop("integer", "Actions only: after the action, wait up to this long (max 10000) and report "
+                + "dialogs the app opens later, e.g. a validation error shown with Platform.runLater"));
         return m;
+    }
+
+    private static Map<String, Object> commitProp() {
+        return prop("string", "After the text: enter, tab or focus (move focus away, so focus-lost validation runs); "
+                + "default none");
+    }
+
+    private static Map<String, Object> sensitiveProp() {
+        return prop("boolean", "The text is a secret (PIN, key): a recording stores a ${variable} instead of the text");
     }
 
     private static Map<String, Object> prop(String type, String description) {
@@ -561,7 +626,9 @@ final class ToolCatalog {
         if (!enabled(e)) {
             return Results.toolError(name + " is not enabled: "
                     + (e.kind == Kind.DANGEROUS && !dangerousAllowed ? "FXPILOT_DANGEROUS=false"
-                    : "FXPILOT_TOOLS=" + profile.name().toLowerCase(Locale.ROOT) + "; use fx_exec or FXPILOT_TOOLS=all"));
+                    : "fx_exec".equals(name) ? "FXPILOT_EXEC=false"
+                    : "FXPILOT_TOOLS=" + profile.name().toLowerCase(Locale.ROOT)
+                            + (execAllowed ? "; use fx_exec or FXPILOT_TOOLS=all" : "; use FXPILOT_TOOLS=all")));
         }
         String blocked = blockedByPolicy(name, a);
         if (blocked != null) {
@@ -647,6 +714,9 @@ final class ToolCatalog {
         Entry e = ENTRIES.get(name);
         if (e != null && e.kind == Kind.DANGEROUS && !dangerousAllowed) {
             return name + " is disabled (FXPILOT_DANGEROUS=false)";
+        }
+        if ("fx_exec".equals(name) && !execAllowed) {
+            return "fx_exec is disabled (FXPILOT_EXEC=false)";
         }
         return blockedByPolicy(name, a);
     }

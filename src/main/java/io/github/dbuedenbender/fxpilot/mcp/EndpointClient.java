@@ -171,7 +171,11 @@ final class EndpointClient {
         return r.body();
     }
 
-    /** Turns an error body into an HttpFailure that carries the stable FxPilot error code. */
+    /**
+     * Turns an error body into an HttpFailure that carries the stable FxPilot error code. The error's
+     * {@code details} (candidates of an ambiguous selector, similar nodes, hints) are appended as JSON, because
+     * they tell the agent how to fix the call.
+     */
     static HttpFailure failure(int status, String body) {
         String code = null;
         String message = null;
@@ -179,6 +183,9 @@ final class EndpointClient {
             Map<String, Object> e = Results.asMap(Json.parse(body));
             code = Results.str(e.get("code"));
             message = Results.str(e.get("error"));
+            if (message != null && e.get("details") instanceof Map && !((Map<?, ?>) e.get("details")).isEmpty()) {
+                message += "\ndetails: " + Json.write(e.get("details"));
+            }
         } catch (RuntimeException ignored) {
             // not a JSON error body, fall back to the raw text
         }

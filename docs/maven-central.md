@@ -50,17 +50,17 @@ gh secret set MAVEN_GPG_PASSPHRASE --repo dbuedenbender/fxpilot
 For an existing tag:
 
 ```bash
-gh workflow run release.yml --repo dbuedenbender/fxpilot --ref v1.1.1
+gh workflow run release.yml --repo dbuedenbender/fxpilot --ref v1.2.0
 ```
 
 For a new version, update `project.version` and `CHANGELOG` first, then push a matching tag:
 
 ```bash
-git tag -a v1.1.1 -m "FxPilot 1.1.1"
-git push origin v1.1.1
+git tag -a v1.2.0 -m "FxPilot 1.2.0"
+git push origin v1.2.0
 ```
 
-The workflow refuses to publish unless it runs on the tag that matches `project.version` (`v1.1.1` for `1.1.1`); a manual dispatch from a branch fails before anything is deployed.
+The workflow refuses to publish unless it runs on the tag that matches `project.version` (`v1.2.0` for `1.2.0`); a manual dispatch from a branch fails before anything is deployed.
 
 ## 6. Publish in the Central Portal
 
@@ -77,11 +77,11 @@ The workflow refuses to publish unless it runs on the tag that matches `project.
 Run this after the deployment is published in the portal, not before: the hash comes from `fxpilot-<version>.jar.sha256` on Maven Central, and a launcher that checks the new version against the previous hash would reject every download.
 
 ```bash
-scripts/pin-release.sh 1.1.1
+scripts/pin-release.sh 1.2.0
 ```
 
 ```powershell
-scripts\pin-release.ps1 -Version 1.1.1
+scripts\pin-release.ps1 -Version 1.2.0
 ```
 
 Both scripts set the version and the hash in all three files (`-Sha256` / a second argument pins a hash you already have). `LauncherScriptsTest` fails if the three files disagree. The release workflow prints a warning as long as the launchers still pin the previous version.
