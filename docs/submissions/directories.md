@@ -15,7 +15,6 @@ private path into a public form.
 | Directory | Entry point | Notes |
 |---|---|---|
 | Anthropic plugin directory | <https://claude.ai/directory/manage> | Plugin bundle from `plugins/fxpilot`; see [`anthropic.md`](anthropic.md). Needs a paid claude.ai plan. |
-| Smithery | <https://smithery.ai/> → add server | A `smithery.yaml` is in the repository root; it starts `plugins/fxpilot/server/index.js`. Local server. |
 | mcp.so | <https://mcp.so/submit> | Community directory; the submit page may offer a paid premium placement. |
 | Glama | <https://glama.ai/mcp/servers> | Glama indexes public MCP repositories; use the add/submit action on the MCP page. |
 | PulseMCP | <https://www.pulsemcp.com/submit> | May be closed to direct submissions; it ingests the official MCP Registry, where FxPilot is listed. |
