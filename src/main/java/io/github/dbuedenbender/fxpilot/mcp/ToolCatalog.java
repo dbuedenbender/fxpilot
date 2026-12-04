@@ -448,12 +448,19 @@ final class ToolCatalog {
                         "Intermediate move steps, default 10"), "selector", "target"));
         t.add(tool("fx_focus", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.exec("focus", a, base),
-                "Move keyboard focus to a node.",
-                props("selector", "string", "Target node"), "selector"));
+                "Move keyboard focus to a node (requestFocus) without clicking it, so no action or selection "
+                + "fires. Use it before fx_press_key or fx_hotkey, which act on the focused node, or to trigger "
+                + "focus-lost validation on the field that had focus. To click use fx_click; to enter text use "
+                + "fx_set_text or fx_type, which focus the field themselves.",
+                props("selector", "string", "Node that should receive keyboard focus"), "selector"));
         t.add(tool("fx_popup", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.exec("popup", a, base),
-                "Open or close the popup of a ComboBox, ChoiceBox, DatePicker, ColorPicker or MenuButton.",
-                props("selector", "string", "Target control", "action", "string", "open or close"),
+                "Open or close the drop-down popup of a ComboBox, ChoiceBox, DatePicker, ColorPicker or MenuButton "
+                + "without changing its value. Use it to inspect the offered items (then fx_get_view) or to close a "
+                + "popup left open. To pick a value use fx_select (ComboBox/ChoiceBox) or fx_set_value "
+                + "(DatePicker/ColorPicker) instead.",
+                props("selector", "string", "Control that owns the popup", "action", "string",
+                        "open (default) or close"),
                 "selector"));
         t.add(tool("fx_step", Profile.ALL, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.exec("step", a, base),
@@ -462,9 +469,17 @@ final class ToolCatalog {
                 "selector"));
         t.add(tool("fx_text", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.exec("textAction", a, base),
-                "Text editing: clear, append, selectAll, selectRange, caret, replace, copy, paste or cut.",
-                props("selector", "string", "Text input", "action", "string", "Text action", "value", "string", "New text",
-                        "start", "integer", "Start offset", "end", "integer", "End offset"), "selector", "action"));
+                "Edit part of a TextField/TextArea in place: clear, append (value), selectAll, selectRange "
+                + "(start..end), caret (move to start), replace (start..end with value; end defaults to the text "
+                + "length), copy, cut or paste via the system clipboard. Fires KEY_RELEASED afterwards so "
+                + "onKeyReleased handlers run. To replace the whole text use fx_set_text; to simulate typing use "
+                + "fx_type. copy and cut are refused on PasswordField.",
+                props("selector", "string", "TextField or TextArea", "action", "string",
+                        "clear, append, selectAll, selectRange, caret, replace, copy, paste or cut",
+                        "value", "string", "append/replace: text to insert",
+                        "start", "integer", "selectRange/caret/replace: start offset (0-based)",
+                        "end", "integer", "selectRange/replace: end offset, exclusive (default: text length)"),
+                "selector", "action"));
         t.add(tool("fx_select_rows", Profile.ALL, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.exec("selectRows", a, base),
                 "Select several rows/items in a ListView, TableView, TreeView or TreeTableView.",
@@ -473,9 +488,14 @@ final class ToolCatalog {
                 "selector", "indices"));
         t.add(tool("fx_selection", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.selection(a, base),
-                "Selection operations: rows (indices), all or clear.",
-                props("selector", "string", "Target control", "action", "string", "rows, all or clear",
-                        "indices", "string", "Comma/space separated indices",
+                "Set the selection of a ListView, TableView, TreeView or TreeTableView by row index: rows replaces "
+                + "the selection with the given indices, all selects every row, clear empties it. Use it for "
+                + "multi-selection or to clear; to select one item by its text use fx_select, and to select a table "
+                + "row by content use fx_table action=select. Several rows on a single-selection control fail unless "
+                + "force=true, which switches the control to multiple selection and leaves it that way.",
+                props("selector", "string", "ListView, TableView, TreeView or TreeTableView", "action", "string",
+                        "rows, all or clear",
+                        "indices", "string", "rows: 0-based visible row indices, comma or space separated, e.g. 0,2,5",
                         "force", "boolean", "rows: switch a single-selection control to multiple selection"),
                 "selector", "action"));
         Map<String, Object> table = props("selector", "string", "Table control", "action", "string",
@@ -505,15 +525,26 @@ final class ToolCatalog {
                 table, "selector", "action"));
         t.add(tool("fx_tree", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.exec("tree", a, base),
-                "TreeView/TreeTableView operations: expandAll, collapseAll, expand or collapse.",
-                props("selector", "string", "Tree control", "action", "string", "expandAll, collapseAll, expand, collapse",
-                        "value", "string", "Item text", "index", "string", "Visible row index"), "selector", "action"));
+                "Expand or collapse a TreeView/TreeTableView: expandAll and collapseAll act on the whole tree "
+                + "(a hidden root stays expanded); expand and collapse act on one item found by value (item text) "
+                + "or index (visible row). Use expandAll before reading a tree with fx_get_tree or fx_get_view. "
+                + "fx_set_expanded does the same for a single item; to select an item use fx_select.",
+                props("selector", "string", "TreeView or TreeTableView", "action", "string",
+                        "expandAll, collapseAll, expand or collapse",
+                        "value", "string", "expand/collapse: item text or row text ('cell | cell')",
+                        "index", "string", "expand/collapse: visible row index (0-based)"), "selector", "action"));
         t.add(tool("fx_tab", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.exec("tab", a, base),
-                "TabPane operations: select, close or move a tab.",
-                props("selector", "string", "TabPane", "action", "string", "select, close or move",
-                        "tab", "string", "Tab text", "index", "integer", "Tab index", "to", "integer",
-                        "Target index for move"), "selector", "action"));
+                "Act on one tab of a TabPane, found by index or, if index is absent or out of range, by exact tab "
+                + "text. select shows the tab (same as fx_select on the TabPane). close behaves like the tab's close "
+                + "button: it fires onCloseRequest, fails if the app vetoes or the tab is not closable, then removes "
+                + "the tab and fires onClosed; it is refused when dangerous operations are off "
+                + "(FXPILOT_DANGEROUS=false or fxpilot.dangerous=false). move reorders the tab to "
+                + "position 'to' (default: last) without closing it. Tabs on the deny list are refused.",
+                props("selector", "string", "TabPane", "action", "string", "select (default), close or move",
+                        "tab", "string", "Exact tab text (used when index is not given)",
+                        "index", "integer", "0-based tab position; takes precedence over tab",
+                        "to", "integer", "move: 0-based target position (default: last)"), "selector", "action"));
         t.add(tool("fx_accordion", Profile.ALL, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.exec("accordion", a, base),
                 "Expand a TitledPane in an Accordion.",
@@ -526,8 +557,12 @@ final class ToolCatalog {
                         "page", "integer", "Page index"), "selector", "action"));
         t.add(tool("fx_menu", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.exec("menu", a, base),
-                "Fire a menu entry by path, including nested submenus.",
-                props("selector", "string", "MenuBar (default: first)", "path", "string", "e.g. File > Export > PDF"),
+                "Fire a MenuBar entry by its full path ('File > Export > PDF'), descending into nested submenus "
+                + "without opening popups. Disabled items fail with NODE_DISABLED. fx_click_menu does the same and "
+                + "also accepts menu + item separately or just opens a menu; for a node's right-click menu use "
+                + "fx_context_menu. Check the fx_health notes for menu entries with real-world side effects.",
+                props("selector", "string", "MenuBar (default: the first MenuBar in the app)",
+                        "path", "string", "Menu texts separated by '>', e.g. File > Export > PDF"),
                 "path"));
         t.add(tool("fx_context_menu", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.contextMenu(a, base),
