@@ -3,6 +3,7 @@
 [![build](https://github.com/dbuedenbender/fxpilot/actions/workflows/build.yml/badge.svg)](https://github.com/dbuedenbender/fxpilot/actions/workflows/build.yml)
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.dbuedenbender/fxpilot.svg)](https://central.sonatype.com/artifact/io.github.dbuedenbender/fxpilot)
 [![Javadoc](https://img.shields.io/badge/javadoc-latest-blue)](https://dbuedenbender.github.io/fxpilot/)
+[![FxPilot MCP server on Glama](https://glama.ai/mcp/servers/dbuedenbender/fxpilot/badges/score.svg)](https://glama.ai/mcp/servers/dbuedenbender/fxpilot)
 
 <a href="https://cdn.jsdelivr.net/gh/dbuedenbender/fxpilot@main/docs/media/fxpilot-demo.mp4"><img src="docs/media/fxpilot-demo-preview.webp" alt="FxPilot demo: an AI agent adds a customer to a running JavaFX app after a plain-language request" width="880"></a>
 
