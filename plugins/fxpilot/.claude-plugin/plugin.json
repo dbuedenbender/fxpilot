@@ -7,10 +7,42 @@
     "name": "dbuedenbender",
     "url": "https://github.com/dbuedenbender"
   },
-  "homepage": "https://github.com/dbuedenbender/fxpilot",
+  "homepage": "https://github.com/dbuedenbender/fxpilot/blob/main/docs/use-with-claude.md",
   "repository": "https://github.com/dbuedenbender/fxpilot",
   "license": "Apache-2.0",
   "keywords": ["javafx", "mcp", "claude", "automation", "ui-testing"],
   "icon": "./icon.png",
-  "mcpServers": "https://github.com/dbuedenbender/fxpilot/releases/download/v1.2.0/fxpilot-1.2.0.mcpb"
+  "network": {
+    "hosts": ["repo1.maven.org"]
+  },
+  "userConfig": {
+    "fxpilot_url": {
+      "type": "string",
+      "title": "FxPilot endpoint",
+      "description": "HTTP endpoint inside the running JavaFX app",
+      "default": "http://127.0.0.1:8765",
+      "required": false
+    },
+    "fxpilot_token": {
+      "type": "string",
+      "title": "Static token (optional)",
+      "description": "Only for an app started with token=<secret>; leave empty for the generated token file",
+      "sensitive": true,
+      "required": false
+    },
+    "fxpilot_tools": {
+      "type": "string",
+      "title": "Tool profile",
+      "description": "core, standard or all; standard is the default",
+      "default": "standard",
+      "required": false
+    },
+    "java": {
+      "type": "string",
+      "title": "Java executable",
+      "description": "java on PATH, or the full path to a Java 11+ executable",
+      "default": "java",
+      "required": false
+    }
+  }
 }

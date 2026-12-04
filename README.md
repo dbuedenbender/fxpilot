@@ -30,7 +30,8 @@ Requirements: JDK 11 or newer, JavaFX 11 or newer. The jar is compiled for Java 
 | **Claude Desktop** | Open `fxpilot-1.2.0.mcpb` from the [latest release](https://github.com/dbuedenbender/fxpilot/releases/latest) |
 | **Manual MCP** | `claude mcp add --scope user fxpilot -e FXPILOT_URL=http://127.0.0.1:8765 -- java -jar C:\path\to\fxpilot.jar` |
 
-The plugin and the Desktop bundle include an install guide for Claude. The app still needs the endpoint:
+The plugin downloads the pinned jar from Maven Central on first start; the Desktop bundle ships it. Both include an
+install guide for Claude. The app still needs the endpoint:
 `-javaagent:fxpilot.jar=port=8765` or the Maven dependency with `FxPilotServer.startIfEnabled()` and
 `-Dfxpilot.port=8765`. Then ask Claude to call `fx_health` and `fx_get_view`.
 
