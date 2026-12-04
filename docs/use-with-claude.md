@@ -16,7 +16,8 @@ claude plugin marketplace add dbuedenbender/fxpilot
 claude plugin install fxpilot@fxpilot
 ```
 
-The plugin contains the MCP server plus a skill that explains the workflow and the setup to Claude. Reload plugins
+The plugin contains the MCP server launcher plus a skill that explains the workflow and the setup to Claude. On
+first start it downloads the pinned `fxpilot-1.2.0.jar` from Maven Central and verifies its SHA-256. Reload plugins
 if the session was already open (`/reload-plugins`), then check `/mcp`.
 
 ## Claude Desktop extension
