@@ -3,6 +3,9 @@
 The directory is at <https://claude.ai/directory/manage>. Submitting needs a paid claude.ai plan, a GitHub account
 connected to claude.ai that can push to the repository, and a public repository before the listing goes live.
 
+Use a personal claude.ai account. Signed in with an organization account, the page lists the organization's
+submissions, only organization owners can submit, and the plugin would be listed under the organization's name.
+
 ## What is submitted
 
 | Field | Value |

@@ -12,16 +12,18 @@ private path into a public form.
 
 ## Where to submit
 
-| Directory | Entry point | Notes |
-|---|---|---|
-| Anthropic plugin directory | <https://claude.ai/directory/manage> | Plugin bundle from `plugins/fxpilot`; see [`anthropic.md`](anthropic.md). Needs a paid claude.ai plan. |
-| Smithery | <https://smithery.ai/> → add server | A `smithery.yaml` is in the repository root; it starts `plugins/fxpilot/server/index.js`. Local server. |
-| mcp.so | <https://mcp.so/submit> | Community directory; the submit page may offer a paid premium placement. |
-| Glama | <https://glama.ai/mcp/servers> | Glama indexes public MCP repositories; use the add/submit action on the MCP page. |
-| PulseMCP | <https://www.pulsemcp.com/submit> | May be closed to direct submissions; it ingests the official MCP Registry, where FxPilot is listed. |
-| MCP Market | <https://mcpmarket.com/submit> | Submit the GitHub repository and icon. |
-| awesome-mcp-servers | <https://github.com/punkpeye/awesome-mcp-servers> | Pull request with the one-line entry below. |
-| Claude Code marketplace | `dbuedenbender/fxpilot` | Already published: `claude plugin marketplace add dbuedenbender/fxpilot`. |
+Status as of 2026-12-04.
+
+| Directory | Entry point | Status | Notes |
+|---|---|---|---|
+| Claude Code marketplace | `dbuedenbender/fxpilot` | Live | `claude plugin marketplace add dbuedenbender/fxpilot`. |
+| Glama | <https://glama.ai/mcp/servers/dbuedenbender/fxpilot> | Live, release 1.2.0 | Built from source by Glama; see [Glama build](#glama-build) below. Auto-release is on. |
+| mcp.so | <https://github.com/chatmcp/mcpso/issues/1> | Submitted, pending review | Free route: a comment on that issue. The form at <https://mcp.so/submit> pushes a paid listing ($39). |
+| Anthropic plugin directory | <https://claude.ai/directory/manage> | Open | Plugin bundle from `plugins/fxpilot`; see [`anthropic.md`](anthropic.md). Needs a paid personal claude.ai plan: an organization account submits on behalf of the organization and only its owners may submit. |
+| awesome-mcp-servers | <https://github.com/punkpeye/awesome-mcp-servers> | Open | Pull request with the one-line entry below. |
+| PulseMCP | <https://www.pulsemcp.com/submit> | Not submitted | Closed to direct submissions; it ingests the official MCP Registry, where FxPilot is listed. |
+| MCP Market | <https://mcpmarket.com/submit> | Not submitted | The form only offers a paid listing ($29). |
+| Smithery | – | Not applicable | Smithery shut down accounts, CLI and publishing on 2026-10-31; smithery.ai is now a curated directory run by Arcade. |
 
 ## Ready-to-paste fields
 
@@ -109,6 +111,27 @@ Add under the developer-tools or testing category:
 ```markdown
 - [FxPilot](https://github.com/dbuedenbender/fxpilot) - Drive and test a running JavaFX desktop app with Claude through a local MCP server and a Java agent.
 ```
+
+## Glama build
+
+Glama generates the Dockerfile from fields under **Admin → Dockerfile** on the server page; nothing in this
+repository configures it. Glama clones the repository, runs the build steps and starts the server through
+`mcp-proxy` to list its tools. The jar is built from source, so new GitHub releases need no change here.
+
+| Field | Value |
+|---|---|
+| Base image | `debian:trixie-slim` |
+| Build steps | see below |
+| CMD arguments | `["java", "-jar", "/opt/fxpilot/fxpilot.jar"]` |
+| Placeholder parameters | empty; the server starts without credentials or a running app |
+
+```json
+["apt-get update && apt-get install -y --no-install-recommends openjdk-21-jdk-headless && rm -rf /var/lib/apt/lists/*",
+ "./mvnw -B -ntp -DskipTests -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Djacoco.skip=true package && mkdir -p /opt/fxpilot && cp target/fxpilot.jar /opt/fxpilot/fxpilot.jar && rm -rf /root/.m2/repository target"]
+```
+
+The build relies on `<finalName>fxpilot</finalName>` in `pom.xml` and on `mvnw` keeping LF line endings. If either
+changes, update the build steps.
 
 ## Before submitting anywhere
 
