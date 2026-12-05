@@ -241,7 +241,11 @@ final class ToolCatalog {
         type.put("sensitive", sensitiveProp());
         t.add(tool("fx_type", Profile.CORE, Kind.WRITE, RECORDED,
                 (a, base) -> Results.text(EndpointClient.post("/type", ToolHandlers.withSelector(a, "text", "commit"), base)),
-                "Type text character by character (KEY_PRESSED/KEY_TYPED/KEY_RELEASED) at the end of a text input.",
+                "Type text character by character (KEY_PRESSED/KEY_TYPED/KEY_RELEASED) at the end of a "
+                + "TextField/TextArea, for filters, auto-completion and handlers that expect real key events. Use "
+                + "fx_set_text to replace the whole text at once, and fx_text for clear, append, select or replace "
+                + "actions. commit=enter|tab|focus commits the value afterwards; sensitive=true records a "
+                + "${password} variable instead of the text.",
                 type, "selector", "text"));
 
         Map<String, Object> key = selectorProps("Target node (optional, default: focused node)");
@@ -281,7 +285,11 @@ final class ToolCatalog {
         scroll.put("amount", prop("number", "Wheel steps, default 1 (negative = up)"));
         t.add(tool("fx_scroll", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> Results.text(EndpointClient.post("/scroll", ToolHandlers.withSelector(a, "amount"), base)),
-                "Scroll a scrollable node (ScrollPane, ListView, TableView, TreeView) by wheel steps.",
+                "Scroll a scrollable node (ScrollPane, ListView, TableView, TreeView) vertically by a relative "
+                + "number of wheel steps: amount defaults to 1, one step moves 10 % of the scroll range and a "
+                + "negative amount scrolls up. Use fx_scroll_to instead to bring a row, node or absolute value into "
+                + "view. The action changes the scroll position and can fire the control's scroll handlers; it does "
+                + "not select or activate anything. A node without a vertical scroll bar fails with NOT_SCROLLABLE.",
                 scroll, "selector"));
 
         Map<String, Object> checked = selectorProps("Target node");
@@ -352,7 +360,12 @@ final class ToolCatalog {
         wait.put("accessibleText", prop("string", "Require this accessible text"));
         t.add(tool("fx_wait_for", Profile.CORE, Kind.READ, RECORDED,
                 (a, base) -> ToolHandlers.waitFor(a, base),
-                "Wait until a node matches the selector and the optional state checks.",
+                "Wait until a node matches the selector and the supplied state checks, polling every 200 ms. "
+                + "Checks include text, value, count, visible, enabled, focused, selected, checked, "
+                + "selectedIndex(es), rowCount, progress, tooltip and accessibleText; exists=false waits until the "
+                + "node disappears. timeoutMs defaults to 5000 and is capped at 120000. Returns PASS with the "
+                + "elapsed time or a timeout error with the last unmet conditions. Use this after an action that "
+                + "changes the UI; for fixed settling use fx_idle, and for repeating a failed call use fx_retry.",
                 wait, "selector"));
         t.add(tool("fx_wait_for_window", Profile.STANDARD, Kind.READ, NOT_RECORDED,
                 (a, base) -> ToolHandlers.waitForWindow(a, base),
@@ -386,8 +399,12 @@ final class ToolCatalog {
 
         t.add(tool("fx_batch", Profile.CORE, Kind.WRITE, NOT_RECORDED,
                 (a, base) -> ToolHandlers.batch(a),
-                "Run several tool calls in one request, sequentially. 'calls' is a list of "
-                + "{tool: string, args: object}; each call is executed like a normal tool call and recorded during recording.",
+                "Run several tool calls in one request, in order, on the same endpoint. calls is a list of "
+                + "{tool: string, args: object}; each entry is executed like a normal tool call, accepts the "
+                + "batch's port when the entry has none, and is recorded during recording. All calls run even if "
+                + "one fails; the summary lists ok/FAIL per step and the result is an error when at least one "
+                + "failed. Nested fx_batch is rejected. Use fx_batch to keep a multi-step interaction compact; use "
+                + "separate calls when you need to inspect an intermediate result first.",
                 props("calls", "array", "List of {tool, args} objects"), "calls"));
 
         t.add(tool("fx_record_start", Profile.STANDARD, Kind.LOCAL, NOT_RECORDED,
@@ -441,7 +458,13 @@ final class ToolCatalog {
                 "selector"));
         t.add(tool("fx_scroll_to", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.exec("scrollTo", a, base),
-                "Scroll a list/table/tree to a row, a ScrollPane to a target node, or set a ScrollBar value.",
+                "Scroll absolutely instead of by wheel steps. For ListView/TableView/TreeView/TreeTableView, index "
+                + "(or its alias row) scrolls to a row. For ScrollPane, target brings a node inside it into view "
+                + "(narrow the match with targetWithin/targetNth), while vvalue and hvalue set the 0..1 position "
+                + "directly. For ScrollBar, value sets the bar position. Use fx_scroll for relative scrolling; use "
+                + "fx_scroll_to when the row, target node or exact position is known. Scrolling changes only the "
+                + "scroll position, can recycle virtualized cells and fire layout/scroll handlers, and does not "
+                + "select. A node that cannot scroll this way fails with UNSUPPORTED_NODE.",
                 props("selector", "string", "Scrollable control", "index", "integer", "Row/index",
                         "row", "integer", "Alias for index", "target", "string", "Target node inside a ScrollPane",
                         "vvalue", "number", "ScrollPane vertical value 0..1", "hvalue", "number",
@@ -580,9 +603,14 @@ final class ToolCatalog {
                 props("selector", "string", "Target node", "item", "string", "Menu item text (optional)"), "selector"));
         t.add(tool("fx_window", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.exec("window", a, base),
-                "Window actions: focus, close, iconify, restore, maximize, unmaximize, move, resize, accept, dismiss. "
-                + "close asks the window like its title bar X (the app may veto, see stillOpen); accept and dismiss "
-                + "press the dialog's confirming or cancelling button.",
+                "Window and dialog actions: focus, close, iconify, restore, maximize, unmaximize, move, resize, "
+                + "accept and dismiss. window selects a window by index or title:<text>; without it, most actions use "
+                + "the focused window, while accept and dismiss use the newest modal dialog. move uses x/y and "
+                + "resize width/height; absent values keep the current geometry. close fires WINDOW_CLOSE_REQUEST "
+                + "like the title bar's X, so the app can veto it: the result reports stillOpen and a hint, and "
+                + "force=true hides the window without asking. accept and dismiss press the dialog's confirming or "
+                + "cancelling button by ButtonData, default/cancel role or text. Use fx_focus for a control and "
+                + "fx_tab for tabs. Returns status, window info and stillOpen for close/accept/dismiss.",
                 props("window", "string", "Window index or title:<text>", "action", "string", "Window action",
                         "x", "number", "X", "y", "number", "Y", "width", "number", "Width", "height", "number", "Height",
                         "force", "boolean", "close: hide the window without asking its onCloseRequest handler"),

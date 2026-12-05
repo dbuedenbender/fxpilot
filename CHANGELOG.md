@@ -28,8 +28,13 @@
 - The example replay script builds the demos against the version in `pom.xml` instead of the released version, so
   the CI example job tests the current branch after the version becomes a snapshot.
 - The `fx_exec` and `fx_table` descriptions now say when to prefer a dedicated tool, group the table actions into
-  reads, changes and mouse operations, and name the side effects and error codes. TDQS moved the server from
-  A 3.7 to A 3.9; `fx_exec` from C 2.8 to A 4.5 and `fx_table` from B 3.3 to A 4.5.
+  reads, changes and mouse operations, and name the side effects and error codes.
+- The `fx_scroll`, `fx_scroll_to`, `fx_type`, `fx_wait_for`, `fx_batch` and `fx_window` descriptions now name
+  alternatives, return values and failure behavior, so an agent does not have to read the schema to choose
+  between them. TDQS rates the server A 4.1 (was A 3.7), with all 41 tools of the default profile at A;
+  `fx_exec` moved from C 2.8 to A 4.5 and `fx_table` from B 3.3 to A 4.5.
+- CI runs the deterministic TDQS lint against the built jar with `--fail-on warning`; a tool definition that
+  regresses fails the build. The full model-scored report stays a manual `--hosted` run.
 
 ### Fixed
 

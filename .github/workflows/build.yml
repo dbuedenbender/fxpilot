@@ -58,6 +58,27 @@ jobs:
         # explicit "bash" around mvnw: a Windows checkout may not carry the POSIX executable bit
         run: bash .github/retry-downloads.sh bash ./mvnw -B clean verify
 
+  tdqs:
+    name: TDQS lint
+    # Grades the MCP tool definitions (descriptions, schemas, annotations). The lint stage is deterministic
+    # and needs no model key; a warning or error fails the job. Full scores are run manually with --hosted.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+      - name: Build the jar
+        run: bash .github/retry-downloads.sh ./mvnw -B -DskipTests package
+      - name: Lint the MCP tool definitions
+        # pinned to the version used for the current reports; update deliberately after checking the changelog
+        run: npx --yes mcp-tdqs@0.2.0 lint --command "java -jar target/fxpilot.jar" --server-name fxpilot --fail-on warning
+
   examples:
     runs-on: ubuntu-latest
     steps:
