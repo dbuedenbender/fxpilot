@@ -27,6 +27,9 @@
   Monocle fails with a `GlyphLayout` `NoClassDefFoundError` that does not mention the missing library.
 - The example replay script builds the demos against the version in `pom.xml` instead of the released version, so
   the CI example job tests the current branch after the version becomes a snapshot.
+- The `fx_exec` and `fx_table` descriptions now say when to prefer a dedicated tool, group the table actions into
+  reads, changes and mouse operations, and name the side effects and error codes. TDQS moved the server from
+  A 3.7 to A 3.9; `fx_exec` from C 2.8 to A 4.5 and `fx_table` from B 3.3 to A 4.5.
 
 ### Fixed
 

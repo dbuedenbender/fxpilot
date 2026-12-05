@@ -415,8 +415,14 @@ final class ToolCatalog {
 
         t.add(tool("fx_exec", Profile.CORE, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.execGeneric(a, base),
-                "Run an extended FxPilot operation. Use this for operations without a dedicated tool. "
-                + "The args object contains the operation parameters.",
+                "Fallback for endpoint operations that have no dedicated fx_* tool. Prefer the dedicated tool "
+                + "when one exists, because it validates arguments and reports errors more precisely. Use fx_exec for "
+                + "extended operations such as tableCell, propertyGet or webQuery, or when the active tool profile "
+                + "hides a tool that is still needed. op names the endpoint operation; args holds that operation's "
+                + "parameters. The endpoint applies the same token, deny-list, read-only and dangerous policy as a "
+                + "dedicated tool, and recording captures the call for replay. FXPILOT_EXEC=false hides fx_exec; "
+                + "FXPILOT_DANGEROUS=false rejects dangerous operations such as webExecute or propertySet. "
+                + "Example: op=tableCell, args={selector:\"orders\", row:\"Order=4711\", column:\"State\"}.",
                 props("op", "string", "Operation name, e.g. tableCell, propertyGet, webQuery", "args", "object",
                         "Operation arguments"), "op"));
         t.add(tool("fx_hotkey", Profile.STANDARD, Kind.WRITE, RECORDED,
@@ -517,11 +523,15 @@ final class ToolCatalog {
                 "Row index, or the row's content as Column=Value[;Column=Value] (stays valid when the app re-sorts)"));
         t.add(tool("fx_table", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.table(a, base),
-                "TableView/TreeTableView operations: rows (read rows, optionally filtered or as a snapshot), diff "
-                + "(added/removed/changed rows since a snapshot), cell read, click, lookup, edit, cellSet, sort, "
-                + "column, select or scroll. click sends real mouse events into a cell (double click starts the "
-                + "editor and names it); lookup opens a cell editor that has a lookup button. Address rows by "
-                + "content (row=Order=4711) when the app sorts or inserts rows.",
+                "TableView/TreeTableView access, edits and cell interaction. Reads: rows (all, filtered by where, "
+                + "paged with from/to/limit, optionally with cells, or kept as a named snapshot), diff "
+                + "(added/removed/changed/unchanged rows since a snapshot, matched by key or index), cell and column. "
+                + "Changes: edit, cellSet, sort, select and scroll. Mouse: click (1 selects, 2 starts the cell editor "
+                + "and names it) and lookup (opens a cell editor with a lookup button and clicks it). Address rows by "
+                + "content (row=Order=4711) so steps survive sorting and inserted rows; no match is ROW_NOT_FOUND, "
+                + "several are NODE_AMBIGUOUS. Use fx_select for one ListView/TreeView item, fx_selection for "
+                + "multi-selection, fx_click for buttons and fx_set_text for fields; use fx_table only for "
+                + "table-specific work. Clicking or editing runs the application's own handlers.",
                 table, "selector", "action"));
         t.add(tool("fx_tree", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.exec("tree", a, base),
