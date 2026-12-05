@@ -4,7 +4,8 @@
 
     <groupId>io.github.dbuedenbender</groupId>
     <artifactId>fxpilot</artifactId>
-    <version>1.2.0</version>
+    <!-- main carries the next snapshot; a release commit changes this to the release version and tags it. -->
+    <version>1.2.1-SNAPSHOT</version>
     <packaging>jar</packaging>
 
     <name>FxPilot</name>
@@ -41,6 +42,9 @@
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- Fixed archive entry timestamps, so two builds of the same commit with the same JDK produce the same
+             jar. The compiler output still differs between JDKs, so cross-JDK builds are not comparable. -->
+        <project.build.outputTimestamp>2026-01-01T00:00:00Z</project.build.outputTimestamp>
         <maven.compiler.release>11</maven.compiler.release>
         <javafx.version>11.0.2</javafx.version>
         <junit.version>5.14.5</junit.version>
@@ -204,10 +208,6 @@
                             <goal>check</goal>
                         </goals>
                         <configuration>
-                            <!-- Codes holds only error-code constants; it has no behavior to cover. -->
-                            <excludes>
-                                <exclude>io.github.dbuedenbender.fxpilot.Codes</exclude>
-                            </excludes>
                             <rules>
                                 <rule>
                                     <element>BUNDLE</element>

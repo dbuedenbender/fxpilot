@@ -33,6 +33,30 @@ jobs:
       - name: Maven ${{ matrix.goal }}
         # retries download failures only; a failing test fails the job at once
         run: bash .github/retry-downloads.sh ./mvnw -B ${{ matrix.goal }}
+      - name: Check that the jar is reproducible
+        # Two builds with the same JDK must produce the same bytes (project.build.outputTimestamp).
+        if: matrix.java == '17'
+        run: |
+          cp target/fxpilot.jar "$RUNNER_TEMP/first.jar"
+          bash .github/retry-downloads.sh ./mvnw -B -q -DskipTests clean package
+          cmp "$RUNNER_TEMP/first.jar" target/fxpilot.jar
+
+  windows:
+    name: build (Windows, JDK 21)
+    # docs/compatibility.md claims the build and the headless UI tests pass on Windows; this job proves it.
+    # The fx-test-windows profile picks the JavaFX win classifier and excludes the symlink test.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Maven clean verify
+        shell: bash
+        # explicit "bash" around mvnw: a Windows checkout may not carry the POSIX executable bit
+        run: bash .github/retry-downloads.sh bash ./mvnw -B clean verify
 
   examples:
     runs-on: ubuntu-latest

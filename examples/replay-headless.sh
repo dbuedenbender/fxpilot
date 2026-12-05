@@ -17,6 +17,9 @@ MONOCLE_VERSION=21.0.2
 WORK=target/headless
 mkdir -p "$WORK"
 EXTRA_JVM=${EXTRA_JVM:-}
+# The examples pin the released version for standalone use; in this repository they must build against the
+# version main currently has, which may be a SNAPSHOT.
+FX_VERSION=$(./mvnw -B -q -DforceStdout help:evaluate -Dexpression=project.version)
 
 ./mvnw -B -q dependency:copy -Dartifact="org.testfx:openjfx-monocle:$MONOCLE_VERSION" -DoutputDirectory="$WORK"
 MONOCLE="$WORK/openjfx-monocle-$MONOCLE_VERSION.jar"
@@ -43,7 +46,7 @@ cleanup() { for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null || 
 trap cleanup EXIT
 
 # --- demo-app on the class path
-./mvnw -B -q -f examples/demo-app/pom.xml package dependency:build-classpath -Dmdep.outputFile="$ROOT/$WORK/demo-cp.txt"
+./mvnw -B -q -f examples/demo-app/pom.xml -Dfxpilot.version="$FX_VERSION" package dependency:build-classpath -Dmdep.outputFile="$ROOT/$WORK/demo-cp.txt"
 # shellcheck disable=SC2086
 "${JAVA[@]}" $EXTRA_JVM $HEADLESS -Dfxpilot.port=8781 \
     -cp "examples/demo-app/target/classes$SEP$(cat "$WORK/demo-cp.txt")$SEP$MONOCLE" \
@@ -53,8 +56,8 @@ wait_for_endpoint 8781 "$WORK/demo.log"
 replay 8781 examples/plans/demo-smoke.json examples/plans/demo-orders.json
 
 # --- modular-demo on the module path; Monocle is patched into javafx.graphics
-./mvnw -B -q -f examples/modular-demo/pom.xml package dependency:copy-dependencies -DincludeScope=runtime \
-    -DoutputDirectory="$ROOT/$WORK/mods"
+./mvnw -B -q -f examples/modular-demo/pom.xml -Dfxpilot.version="$FX_VERSION" package dependency:copy-dependencies \
+    -DincludeScope=runtime -DoutputDirectory="$ROOT/$WORK/mods"
 # shellcheck disable=SC2086
 "${JAVA[@]}" $EXTRA_JVM $HEADLESS -Dfxpilot.port=8782 \
     --module-path "examples/modular-demo/target/fxpilot-modular-demo-1.2.0.jar$SEP$WORK/mods" \

@@ -14,6 +14,27 @@
   guide; `docs/use-with-claude.md` and the GitHub Pages landing page cover Claude Code, Claude Desktop and the app
   endpoint.
 
+### Changed
+
+- `main` now carries `1.2.1-SNAPSHOT`. A build from the branch no longer reports the released `1.2.0` while
+  containing later changes; a release commit sets the release version and tags it.
+- The jar is reproducible for a given JDK: `project.build.outputTimestamp` fixes the archive entry timestamps, so
+  two builds of the same commit with the same JDK produce the same bytes. CI builds the JDK 17 jar twice and
+  compares them; cross-JDK builds still differ.
+- CI also runs `clean verify` on `windows-latest`, so the Windows claim in `docs/compatibility.md` is checked on
+  every push instead of being based on a manual run.
+- CONTRIBUTING documents the `libpangoft2-1.0-0` package the headless tests need on Debian/Ubuntu. Without it,
+  Monocle fails with a `GlyphLayout` `NoClassDefFoundError` that does not mention the missing library.
+- The example replay script builds the demos against the version in `pom.xml` instead of the released version, so
+  the CI example job tests the current branch after the version becomes a snapshot.
+
+### Fixed
+
+- `Codes.forStatus` now has a unit test (all mappings and both fallbacks) and `Codes` is no longer excluded from
+  the coverage gate.
+- The `v1.1.1` GitHub release now carries the jar, sources, Javadoc and `SHA256SUMS` from Maven Central like the
+  other releases.
+
 ## [1.2.0] - 2026-12-03
 
 Feature release. It brings over what proved useful in SwingPilot, the Swing port of FxPilot, where agents drive large, older business applications: those apps open dialogs from handlers, validate fields on focus loss, re-sort tables and rarely name their controls. Each change below addresses one of the ways an agent lost track there. Tool names and existing arguments stay compatible; the few behaviour changes are listed under *Changed* with the reason. As allowed by the [release policy](docs/compatibility.md#release-policy), this minor release also makes an unsafe security default safe: the endpoint now requires a token unless `token=none` is set.
