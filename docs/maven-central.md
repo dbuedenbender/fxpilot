@@ -53,14 +53,16 @@ For an existing tag:
 gh workflow run release.yml --repo dbuedenbender/fxpilot --ref v1.2.0
 ```
 
-For a new version, update `project.version` and `CHANGELOG` first, then push a matching tag:
+`main` normally carries the next `-SNAPSHOT` version (for example `1.2.1-SNAPSHOT`), so a jar built from a
+branch cannot be mistaken for a release. For a new version, change `project.version` to the release version and
+update `CHANGELOG`, then push a matching tag:
 
 ```bash
 git tag -a v1.2.0 -m "FxPilot 1.2.0"
 git push origin v1.2.0
 ```
 
-The workflow refuses to publish unless it runs on the tag that matches `project.version` (`v1.2.0` for `1.2.0`); a manual dispatch from a branch fails before anything is deployed.
+The workflow refuses to publish unless it runs on the tag that matches `project.version` (`v1.2.0` for `1.2.0`); a manual dispatch from a branch fails before anything is deployed. After the release, set `project.version` to the next `-SNAPSHOT` on `main`.
 
 ## 6. Publish in the Central Portal
 

@@ -18,8 +18,8 @@ JavaFX 8 and older are not supported. FxPilot needs a running JavaFX toolkit; it
 
 | System | Status |
 |---|---|
-| Windows | Tested. The build, the headless UI tests and the demo applications pass on Windows. |
-| Linux | Tested. CI runs the build and the headless UI tests. |
+| Windows | Tested. CI runs `clean verify` (build and headless UI tests) on `windows-latest`; the demo applications were verified manually. |
+| Linux | Tested. CI runs the build and the headless UI tests on `ubuntu-latest`. |
 | macOS | Not tested. No CI job covers it; reports are welcome. |
 
 ## Display and input

@@ -11,9 +11,19 @@ Requirements:
 - Maven 3.8 or newer, or the wrapper in this repository (`mvnw.cmd` on Windows, `./mvnw` elsewhere), which pins Maven 3.10.2
 - JavaFX 11 or newer for running examples
 
-The UI tests run headless with Monocle on JavaFX 21; nothing has to be installed for that. Monocle 21 is compiled for Java 21, so `mvnw.cmd verify` on JDK 17 fails with `UnsupportedClassVersionError`. Point `JAVA_HOME` at a JDK 21, or use `mvnw.cmd -DskipTests clean package` on JDK 17. CI does both: `package` on JDK 17 and `verify` on JDK 21.
+The UI tests run headless with Monocle on JavaFX 21. Monocle 21 is compiled for Java 21, so `mvnw.cmd verify` on JDK 17 fails with `UnsupportedClassVersionError`. Point `JAVA_HOME` at a JDK 21, or use `mvnw.cmd -DskipTests clean package` on JDK 17. CI does both: `package` on JDK 17 and `verify` on JDK 21. A separate Windows job runs the same `clean verify` on `windows-latest`.
 
-The compiler runs with `-Werror` and an explicit list of `-Xlint` categories (`pom.xml`); warnings fail the build. `mvnw.cmd verify` fails when the line coverage drops below 78 % per package (85 % for the `internal` package; `Codes` is excluded because it only holds constants).
+On Debian/Ubuntu the headless tests also need Pango's FreeType backend, which Monocle links against:
+
+```bash
+sudo apt-get install -y libpangoft2-1.0-0
+```
+
+Without it the tests fail with a JavaFX `NoClassDefFoundError` in its font code (for example `GlyphLayout`), which does not mention the missing native library. The CI image already has it.
+
+The compiler runs with `-Werror` and an explicit list of `-Xlint` categories (`pom.xml`); warnings fail the build. `mvnw.cmd verify` fails when the line coverage drops below 78 % per package (85 % for the `internal` package).
+
+`project.build.outputTimestamp` in `pom.xml` fixes the archive entry timestamps, so two builds of the same commit with the same JDK produce the same `target/fxpilot.jar`. Compare only builds made with the same JDK; different JDKs write different bytecode and manifest values.
 
 Build and test:
 
