@@ -16,8 +16,8 @@ Show HN: FxPilot, let an AI agent click through a running JavaFX app
 **First comment** (post it yourself right after submitting):
 
 ```text
-I built FxPilot to automate testing and development of JavaFX applications, so that a coding agent can try its
-changes in the running app itself instead of handing the clicking back to me.
+I built FxPilot to automate testing and development of JavaFX applications. A coding agent tries its own changes
+in the running app and clicks through the affected screens itself.
 
 FxPilot is a Java agent plus an MCP server in one jar. -javaagent:fxpilot.jar=port=8765 starts a loopback
 endpoint inside the app; the MCP server gives the agent tools to read the scene graph (not screenshots), click,
