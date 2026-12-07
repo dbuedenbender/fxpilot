@@ -7,10 +7,11 @@ For foojay.io (Hugo repository `github.com/foojayio/website`, guide:
 
 - Copy everything below the line to `draft/let-an-ai-agent-drive-your-javafx-app/index.md`. The folder name is the
   URL slug. The title stays in the frontmatter; foojay renders it as H1, so the article starts at `##`.
-- `image`: a 1600x900 JPEG under 300 KB in the same folder. Not created yet; a frame of the demo video at that size
-  works.
-- `authors`: needs a profile in `content/authors/<slug>/_index.md` from `template/author.md` with a real photo
-  (square JPEG, 192x192, under 30 KB) and at least one link that verifies you. Send it in the same pull request.
+- `image`: [`foojay/draft/let-an-ai-agent-drive-your-javafx-app/featured.jpg`](foojay/draft/let-an-ai-agent-drive-your-javafx-app/featured.jpg)
+  (1600x900, 89 KB), built from a frame of the demo video.
+- `authors`: the profile is in [`foojay/authors/daniel-buedenbender/`](foojay/authors/daniel-buedenbender/)
+  (`_index.md` and a 192x192 avatar from GitHub). Copy it to `content/authors/daniel-buedenbender/` in the same pull
+  request. The GitHub link verifies you; a LinkedIn link helps.
 - foojay declines marketing-only articles; product articles need Java code. The draft has the `startIfEnabled()`
   example for that.
 - Leave `date` as it is; a maintainer sets it.
@@ -23,7 +24,7 @@ title: "Let an AI agent drive your JavaFX app, without writing test code"
 date: "2026-01-01"
 description: "FxPilot exposes a running JavaFX application to MCP clients such as Copilot, Junie, Cursor and Claude, so an agent can click through it and check its own changes."
 authors:
-  - "your-author-slug"
+  - "daniel-buedenbender"
 image: "featured.jpg"
 categories:
   - "JavaFX"

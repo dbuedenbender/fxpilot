@@ -13,7 +13,7 @@ Push `main` first. The JBang alias `fxpilot-demo@dbuedenbender/fxpilot`, `jbang-
 | AwesomeJavaFX | Pull request to `mhrimaz/AwesomeJavaFX`, branch `master` | Ready | Line below |
 | awesome-mcp-servers | Pull request to `punkpeye/awesome-mcp-servers` | Ready | Line in [`directories.md`](directories.md#awesome-mcp-servers-entry) |
 | Java Annotated Monthly (JetBrains) | Email to JAM@jetbrains.com | Ready, **deadline 2026-12-20** for the January issue | Email below |
-| foojay.io | Pull request to `foojayio/website` | Draft; needs a preview image and an author profile | [`article-draft.md`](article-draft.md) |
+| foojay.io | Pull request to `foojayio/website` | Ready to review | [`article-draft.md`](article-draft.md), [`foojay/`](foojay/) |
 | Show HN | news.ycombinator.com/submit | Draft; needs your own first sentence | [`posts.md`](posts.md) |
 | r/JavaFX | Post with "I made this!" flair | Draft; rules not checked | [`posts.md`](posts.md) |
 | r/java | Only with moderator permission | Ask the moderators first, or link the foojay article later | [`posts.md`](posts.md) |
