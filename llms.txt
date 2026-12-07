@@ -11,6 +11,9 @@
   https://github.com/dbuedenbender/fxpilot/releases/latest
 - **Manual MCP entry:** run `java -jar fxpilot.jar` with `FXPILOT_URL=http://127.0.0.1:8765`
 - **MCP Registry:** `io.github.dbuedenbender/fxpilot` (MCPB package)
+- **Other MCP clients** (VS Code/Copilot, IntelliJ Junie and AI Assistant, Cursor, Codex, Gemini CLI): stdio server
+  `java -jar fxpilot.jar` with `FXPILOT_URL=http://127.0.0.1:8765`; config snippets in
+  https://github.com/dbuedenbender/fxpilot/blob/main/docs/use-with-other-clients.md
 
 ## Add the endpoint to a JavaFX app
 
@@ -38,6 +41,7 @@ Table rows can be addressed by content (`row=Order=4711`); `fx_table action=clic
 ## Docs
 
 - Use with Claude: https://github.com/dbuedenbender/fxpilot/blob/main/docs/use-with-claude.md
+- Use with other MCP clients: https://github.com/dbuedenbender/fxpilot/blob/main/docs/use-with-other-clients.md
 - Compatibility: https://github.com/dbuedenbender/fxpilot/blob/main/docs/compatibility.md
 - README: https://github.com/dbuedenbender/fxpilot
 - Source: https://github.com/dbuedenbender/fxpilot

@@ -30,6 +30,7 @@ Requirements: JDK 11 or newer, JavaFX 11 or newer. The jar is compiled for Java 
 | **Claude Code plugin** | `claude plugin marketplace add dbuedenbender/fxpilot` then `claude plugin install fxpilot@fxpilot` |
 | **Claude Desktop** | Open `fxpilot-1.2.0.mcpb` from the [latest release](https://github.com/dbuedenbender/fxpilot/releases/latest) |
 | **Manual MCP** | `claude mcp add --scope user fxpilot -e FXPILOT_URL=http://127.0.0.1:8765 -- java -jar C:\path\to\fxpilot.jar` |
+| **Other MCP clients** | VS Code (Copilot), IntelliJ (Junie, AI Assistant), Cursor, Codex, Gemini CLI: [`docs/use-with-other-clients.md`](docs/use-with-other-clients.md) |
 
 The plugin downloads the pinned jar from Maven Central on first start; the Desktop bundle ships it. Both include an
 install guide for Claude. The app still needs the endpoint:

@@ -13,6 +13,8 @@
 - **Agent discovery files.** `llms.txt` and `SKILL.md` give LLMs and standalone agents a compact install and usage
   guide; `docs/use-with-claude.md` and the GitHub Pages landing page cover Claude Code, Claude Desktop and the app
   endpoint.
+- **Guide for other MCP clients.** `docs/use-with-other-clients.md` shows how to download the jar and register the
+  server in VS Code (Copilot), IntelliJ IDEA (Junie, AI Assistant), Cursor, Codex and Gemini CLI.
 
 ### Changed
 
