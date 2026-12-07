@@ -1,0 +1,12 @@
+{
+  "aliases": {
+    "fxpilot": {
+      "script-ref": "io.github.dbuedenbender:fxpilot:1.2.0",
+      "description": "FxPilot MCP server (stdio); set FXPILOT_URL to the app endpoint"
+    },
+    "fxpilot-demo": {
+      "script-ref": "examples/jbang/FxPilotDemo.java",
+      "description": "FxPilot demo app \"Order Desk\" with the FxPilot endpoint on port 8765"
+    }
+  }
+}

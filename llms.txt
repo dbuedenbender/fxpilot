@@ -10,6 +10,8 @@
 - **Claude Desktop:** install `fxpilot-1.2.0.mcpb` from
   https://github.com/dbuedenbender/fxpilot/releases/latest
 - **Manual MCP entry:** run `java -jar fxpilot.jar` with `FXPILOT_URL=http://127.0.0.1:8765`
+- **JBang:** demo app `jbang fxpilot-demo@dbuedenbender/fxpilot`; MCP server
+  `jbang io.github.dbuedenbender:fxpilot:1.2.0`
 - **MCP Registry:** `io.github.dbuedenbender/fxpilot` (MCPB package)
 - **Other MCP clients** (VS Code/Copilot, IntelliJ Junie and AI Assistant, Cursor, Codex, Gemini CLI): stdio server
   `java -jar fxpilot.jar` with `FXPILOT_URL=http://127.0.0.1:8765`; config snippets in

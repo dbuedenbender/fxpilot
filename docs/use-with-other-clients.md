@@ -32,6 +32,9 @@ mkdir -p ~/.cache/fxpilot
 curl -fLo ~/.cache/fxpilot/fxpilot-1.2.0.jar https://repo1.maven.org/maven2/io/github/dbuedenbender/fxpilot/1.2.0/fxpilot-1.2.0.jar
 ```
 
+With [JBang](https://www.jbang.dev) you can skip the download: use `jbang` as the command and
+`io.github.dbuedenbender:fxpilot:1.2.0` as the only argument; see [`examples/jbang`](../examples/jbang/).
+
 Maven Central publishes the SHA-256 next to the jar (`fxpilot-1.2.0.jar.sha256`). The examples below use
 `C:\Users\you\AppData\Local\FxPilot\fxpilot-1.2.0.jar`; replace it with your path. JSON needs the backslashes
 doubled.
