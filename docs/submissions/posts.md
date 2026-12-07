@@ -75,3 +75,26 @@ the technique rather than the product:
 ```text
 Letting an AI agent test a JavaFX app through its scene graph instead of screenshots
 ```
+
+Message to the moderators before posting (on r/java: "Message the mods" in the sidebar):
+
+```text
+Subject: May I post about an open-source JavaFX tool?
+
+Hi,
+I wrote FxPilot (Apache 2.0): https://github.com/dbuedenbender/fxpilot. It lets AI agents drive a running JavaFX
+app through MCP and replays recorded sessions in CI. Would a post about it be OK in r/java? I can also share a
+technical write-up about how the agent reads the scene graph instead of a plain announcement. If neither fits the
+sub I'll skip it.
+Thanks
+```
+
+## Before posting on Reddit
+
+The rules could not be checked automatically; Reddit blocks the fetch. Check by hand:
+
+- Read the rules in the sidebar of r/JavaFX and r/java (`/about/rules`).
+- r/JavaFX: pick the "I made this!" flair if it exists.
+- Say in the post that you wrote the project.
+- r/java: post only after the moderators have answered.
+- Stay in the thread for the first hours and answer questions.
