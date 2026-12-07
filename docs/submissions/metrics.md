@@ -38,3 +38,4 @@ CI runs inflate downloads. Unique sources per month is the better signal.
 | Date | Channel | Link |
 |---|---|---|
 | 2026-12-07 | JFX Central library page | <https://github.com/dlsc-software-consulting-gmbh/jfxcentral-data/pull/424> |
+| 2026-12-07 | Java Annotated Monthly (JetBrains) | Email to JAM@jetbrains.com, for the January 2027 issue |

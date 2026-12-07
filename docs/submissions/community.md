@@ -12,7 +12,7 @@ Push `main` first. The JBang alias `fxpilot-demo@dbuedenbender/fxpilot`, `jbang-
 | JFX Central "Links of the Week" | Email to links@jfx-central.com | Ready | Email below |
 | AwesomeJavaFX | Pull request to `mhrimaz/AwesomeJavaFX`, branch `master` | Ready | Line below |
 | awesome-mcp-servers | Pull request to `punkpeye/awesome-mcp-servers` | Ready | Line in [`directories.md`](directories.md#awesome-mcp-servers-entry) |
-| Java Annotated Monthly (JetBrains) | Email to JAM@jetbrains.com | Ready, **deadline 2026-12-20** for the January issue | Email below |
+| Java Annotated Monthly (JetBrains) | Email to JAM@jetbrains.com | Sent 2026-12-07 for the January issue | Email below |
 | foojay.io | Pull request to `foojayio/website` | Ready to review | [`article-draft.md`](article-draft.md), [`foojay/`](foojay/) |
 | Show HN | news.ycombinator.com/submit | Draft; needs your own first sentence | [`posts.md`](posts.md) |
 | r/JavaFX | Post with "I made this!" flair | Draft; rules not checked | [`posts.md`](posts.md) |
