@@ -8,7 +8,7 @@ Push `main` first. The JBang alias `fxpilot-demo@dbuedenbender/fxpilot`, `jbang-
 
 | Channel | Route | Status | Material |
 |---|---|---|---|
-| JFX Central library page | Pull request to `dlsc-software-consulting-gmbh/jfxcentral-data`, branch `live` | Ready | [`jfxcentral/`](jfxcentral/), entry below |
+| JFX Central library page | Pull request to `dlsc-software-consulting-gmbh/jfxcentral-data`, branch `live` | Submitted 2026-12-07: [pull request #424](https://github.com/dlsc-software-consulting-gmbh/jfxcentral-data/pull/424) | [`jfxcentral/`](jfxcentral/), entry below |
 | JFX Central "Links of the Week" | Email to links@jfx-central.com | Ready | Email below |
 | AwesomeJavaFX | Pull request to `mhrimaz/AwesomeJavaFX`, branch `master` | Ready | Line below |
 | awesome-mcp-servers | Pull request to `punkpeye/awesome-mcp-servers` | Ready | Line in [`directories.md`](directories.md#awesome-mcp-servers-entry) |
