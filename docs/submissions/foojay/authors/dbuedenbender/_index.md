@@ -1,10 +1,10 @@
 ---
-title: "Daniel Buedenbender"
+title: "dbuedenbender"
 
 avatar: "avatar.jpg"
 avatarFull: ""
 
-bio: "Daniel Buedenbender works at HF GROUP in Freudenberg, Germany, and wrote FxPilot, an open-source library that lets AI agents inspect and drive running JavaFX applications."
+bio: "dbuedenbender works at HF GROUP in Freudenberg, Germany, and wrote FxPilot, an open-source library that lets AI agents inspect and drive running JavaFX applications."
 
 description: ""
 

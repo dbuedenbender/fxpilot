@@ -9,8 +9,8 @@ For foojay.io (Hugo repository `github.com/foojayio/website`, guide:
   URL slug. The title stays in the frontmatter; foojay renders it as H1, so the article starts at `##`.
 - `image`: [`foojay/draft/let-an-ai-agent-drive-your-javafx-app/featured.jpg`](foojay/draft/let-an-ai-agent-drive-your-javafx-app/featured.jpg)
   (1600x900, 89 KB), built from a frame of the demo video.
-- `authors`: the profile is in [`foojay/authors/daniel-buedenbender/`](foojay/authors/daniel-buedenbender/)
-  (`_index.md` and a 192x192 avatar from GitHub). Copy it to `content/authors/daniel-buedenbender/` in the same pull
+- `authors`: the profile is in [`foojay/authors/dbuedenbender/`](foojay/authors/dbuedenbender/)
+  (`_index.md` and a 192x192 avatar from GitHub). Copy it to `content/authors/dbuedenbender/` in the same pull
   request. The GitHub link verifies you; a LinkedIn link helps.
 - foojay declines marketing-only articles; product articles need Java code. The draft has the `startIfEnabled()`
   example for that.
@@ -24,7 +24,7 @@ title: "Let an AI agent drive your JavaFX app, without writing test code"
 date: "2026-01-01"
 description: "FxPilot exposes a running JavaFX application to MCP clients such as Copilot, Junie, Cursor and Claude, so an agent can click through it and check its own changes."
 authors:
-  - "daniel-buedenbender"
+  - "dbuedenbender"
 image: "featured.jpg"
 categories:
   - "JavaFX"
