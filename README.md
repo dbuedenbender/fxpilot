@@ -202,6 +202,8 @@ tasks.named<JavaExec>("run") {
 }
 ```
 
+See the [runnable Gradle example](examples/gradle-app/) for a small JavaFX app that uses this setup.
+
 With [JBang](https://www.jbang.dev), `--javaagent` also takes Maven coordinates:
 
 ```bat
