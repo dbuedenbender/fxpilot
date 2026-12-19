@@ -62,14 +62,23 @@ final class EndpointClient {
     /**
      * FXPILOT_TOKEN for the endpoint in FXPILOT_URL. For other ports (the {@code port} argument) only the
      * token file that an endpoint started with {@code fxpilot.token=auto} wrote for that port is used, so the
-     * token is never sent to an unrelated service that happens to listen on a port a client named.
+     * token is never sent to an unrelated service that happens to listen on a port a client named. Generated
+     * token files are only used for loopback URLs: a non-loopback FXPILOT_URL never receives the local
+     * port's token.
      */
     static String token(String base) {
         if (!TOKEN.isEmpty() && sameEndpoint(base, BASE_URL)) {
             return TOKEN;
         }
-        int port = URI.create(base).getPort();
-        if (port < 0) {
+        URI uri;
+        try {
+            uri = URI.create(base);
+        } catch (IllegalArgumentException e) {
+            return "";
+        }
+        String host = uri.getHost();
+        int port = uri.getPort();
+        if (host == null || port < 0 || !isLoopback(host)) {
             return "";
         }
         Path file = TokenFiles.file(port);

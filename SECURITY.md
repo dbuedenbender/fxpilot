@@ -24,7 +24,7 @@ FxPilot is designed for local development and test automation:
 - The endpoint binds to `127.0.0.1` only.
 - It rejects requests whose `Host` header does not name `127.0.0.1`, `localhost` or `[::1]` with its port, and requests with an `Origin` header. This stops web pages from reaching it through DNS rebinding (fixed in 1.1.0; 1.0.0 is affected unless a token is set).
 - Without a token, mutating requests need the `X-FxPilot-Client` header.
-- A token should be used when other users share the machine. `token=auto` generates one per start and hands it to the MCP server through a per-user token file.
+- A token is generated per start by default (`token=auto`) and handed to the MCP server through a per-user token file. `token=none` turns authentication off and should only be used on a single-user machine.
 - `fxpilot.readonly=true` blocks mutating operations.
 - `fxpilot.deny` is an explicit lock for controls that must never be driven, including keys, accelerators (menu bars, MenuButtons, context menus), mnemonics, menu items, tabs, drag and drop and robot clicks that would reach them. Scene accelerators registered as plain `Runnable`s cannot be matched to a control.
 - `fxpilot.dangerous=false` disables WebView JavaScript, reflective setters, image file writes, closing windows and tabs, and reading the system clipboard. These are allowed by default in 1.x and will be opt-in in 2.0. `FXPILOT_DANGEROUS=false` on the MCP server also hides these tools and restricts the files it writes (plans, baselines, reports) and the plans and baselines it reads to its working directory; symbolic links are resolved first. The `--replay` CLI reads any plan the user names.
@@ -48,7 +48,7 @@ Defaults in 1.x:
 | Setting | Default | Recommendation |
 |---|---|---|
 | bind address | `127.0.0.1` only | never expose it; a reverse proxy is rejected by the `Host` check unless it forwards `Host: 127.0.0.1:<port>` |
-| endpoint token | none | `token=auto` when other users share the machine |
+| endpoint token | `auto` (random per start, passed through the per-user token file) | keep the default; use a static secret where needed and `token=none` only on a single-user machine |
 | `fxpilot.readonly` | `false` | `true` for inspection-only sessions |
 | `fxpilot.dangerous` | `true` (opt-in in 2.0) | `false` unless the session needs it |
 | `FXPILOT_TOOLS` | `standard` | `core` for small or less trusted clients; `all` only when a session needs the robot, clipboard, canvas, WebView, chart, media or property tools |

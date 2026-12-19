@@ -22,6 +22,11 @@
 
 ### Changed
 
+- CI also runs `clean verify` on `macos-latest`, so macOS is tested by the build instead of being listed as
+  untested in the compatibility matrix.
+- Removed the unused `mcpb/icon.png`; the bundle build copies the icon from `docs/media/fxpilot-icon.png`.
+- `SECURITY.md` now states the actual token default (`auto`) and `scripts/README.md` names the pinned 1.2.0
+  launcher version instead of 1.1.1.
 - `main` now carries `1.2.1-SNAPSHOT`. A build from the branch no longer reports the released `1.2.0` while
   containing later changes; a release commit sets the release version and tags it.
 - The jar is reproducible for a given JDK: `project.build.outputTimestamp` fixes the archive entry timestamps, so
@@ -44,6 +49,8 @@
 
 ### Fixed
 
+- The MCP server reads generated token files only for loopback endpoints, so an `FXPILOT_URL` that points at
+  another host never receives the local port's token.
 - `Codes.forStatus` now has a unit test (all mappings and both fallbacks) and `Codes` is no longer excluded from
   the coverage gate.
 - The `v1.1.1` GitHub release now carries the jar, sources, Javadoc and `SHA256SUMS` from Maven Central like the

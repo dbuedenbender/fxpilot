@@ -58,6 +58,22 @@ jobs:
         # explicit "bash" around mvnw: a Windows checkout may not carry the POSIX executable bit
         run: bash .github/retry-downloads.sh bash ./mvnw -B clean verify
 
+  macos:
+    name: build (macOS, JDK 21)
+    # docs/compatibility.md claims the build and the headless UI tests pass on macOS; this job proves it.
+    # The fx-test-mac / fx-test-mac-aarch64 profiles pick the JavaFX classifier for the runner's CPU.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Maven clean verify
+        # explicit "bash" around mvnw: a checkout may not carry the POSIX executable bit
+        run: bash .github/retry-downloads.sh bash ./mvnw -B clean verify
+
   tdqs:
     name: TDQS lint
     # Grades the MCP tool definitions (descriptions, schemas, annotations). The lint stage is deterministic

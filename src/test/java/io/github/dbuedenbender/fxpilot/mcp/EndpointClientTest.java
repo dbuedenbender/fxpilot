@@ -16,7 +16,13 @@
 package io.github.dbuedenbender.fxpilot.mcp;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -37,5 +43,28 @@ class EndpointClientTest {
         assertFalse(EndpointClient.sameEndpoint("http://example.com:8765", "http://127.0.0.1:8765"));
         assertFalse(EndpointClient.sameEndpoint("http://127.0.0.1:8765", "not a url"));
         assertFalse(EndpointClient.sameEndpoint(null, "http://127.0.0.1:8765"));
+    }
+
+    @Test
+    void readsGeneratedTokenFilesOnlyForLoopbackEndpoints(@TempDir Path tokenDir) throws Exception {
+        String previous = System.getProperty("fxpilot.tokenDir");
+        System.setProperty("fxpilot.tokenDir", tokenDir.toString());
+        try {
+            int port = 18765;
+            Files.writeString(tokenDir.resolve(port + ".token"), "generated-token", StandardCharsets.UTF_8);
+            assertEquals("generated-token", EndpointClient.token("http://127.0.0.1:" + port));
+            assertEquals("generated-token", EndpointClient.token("http://localhost:" + port));
+            assertEquals("generated-token", EndpointClient.token("http://[::1]:" + port));
+            assertEquals("", EndpointClient.token("http://example.com:" + port));
+            assertEquals("", EndpointClient.token("https://192.168.1.5:" + port));
+            assertEquals("", EndpointClient.token("http://127.0.0.1"));
+            assertEquals("", EndpointClient.token("not a url"));
+        } finally {
+            if (previous == null) {
+                System.clearProperty("fxpilot.tokenDir");
+            } else {
+                System.setProperty("fxpilot.tokenDir", previous);
+            }
+        }
     }
 }
