@@ -20,6 +20,7 @@ import javafx.scene.Node;
 
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -168,8 +169,7 @@ final class FxThread {
         if (Platform.isFxApplicationThread()) {
             return query(task);
         }
-        java.util.concurrent.atomic.AtomicReference<Map<String, Object>> result =
-                new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<Map<String, Object>> result = new AtomicReference<>();
         CompletableFuture<Void> done = new CompletableFuture<>();
         runLater(() -> {
             try {

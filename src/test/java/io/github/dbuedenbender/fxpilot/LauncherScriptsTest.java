@@ -45,4 +45,13 @@ class LauncherScriptsTest {
         assertEquals(version, value("fxpilot-jar.ps1", "^\\$FxPilotDefaultVersion = \"([^\"]+)\""));
         assertEquals(sha256, value("fxpilot-jar.ps1", "^\\$FxPilotDefaultSha256 = \"([0-9a-f]{64})\""));
     }
+
+    @Test
+    void readmeNamesThePinnedLauncherVersion() throws Exception {
+        String version = value("fxpilot-mcp.sh", "^DEFAULT_VERSION=\"([^\"]+)\"");
+        String readme = Files.readString(Path.of("scripts", "README.md"), StandardCharsets.UTF_8);
+        assertTrue(readme.contains("fxpilot-" + version + ".jar"), "scripts/README.md names another default jar version");
+        assertTrue(readme.contains("Both scripts use `" + version + "` by default"),
+                "scripts/README.md names another default launcher version");
+    }
 }

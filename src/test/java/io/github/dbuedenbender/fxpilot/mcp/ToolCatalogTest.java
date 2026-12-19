@@ -32,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ToolCatalogTest {
@@ -63,6 +64,34 @@ class ToolCatalogTest {
             assertEquals(false, annotations.get("openWorldHint"));
         }
         assertEquals(57, ToolCatalog.entries().size(), "tool count changed; update README and the profiles");
+    }
+
+    @Test
+    void everyToolSchemaDeclaresRequiredPropertiesWithTypeAndDescription() {
+        for (Entry e : ToolCatalog.entries()) {
+            Map<?, ?> schema = (Map<?, ?>) e.definition.get("inputSchema");
+            Map<?, ?> properties = (Map<?, ?>) schema.get("properties");
+            assertTrue(properties.containsKey("port"), e.name + " is missing the shared port argument");
+            for (Map.Entry<?, ?> property : properties.entrySet()) {
+                Map<?, ?> spec = (Map<?, ?>) property.getValue();
+                assertNotNull(spec.get("type"), e.name + "." + property.getKey() + " has no type");
+                assertFalse(String.valueOf(spec.get("description")).isBlank(),
+                        e.name + "." + property.getKey() + " has no description");
+            }
+            Object required = schema.get("required");
+            if (required != null) {
+                for (Object name : (List<?>) required) {
+                    assertTrue(properties.containsKey(name), e.name + " requires unknown property " + name);
+                }
+            }
+        }
+    }
+
+    @Test
+    void propsRejectsIncompleteArgumentTriples() {
+        assertTrue(ToolDefinitions.props("a", "string", "A").containsKey("a"));
+        assertEquals(0, ToolDefinitions.props().size());
+        assertThrows(IllegalArgumentException.class, () -> ToolDefinitions.props("a", "string"));
     }
 
     @Test

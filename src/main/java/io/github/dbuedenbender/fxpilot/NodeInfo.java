@@ -31,7 +31,6 @@ import java.util.*;
  */
 final class NodeInfo {
 
-    private static final int MAX_ITEMS = 100;
 
     private NodeInfo() {
     }
@@ -318,13 +317,13 @@ final class NodeInfo {
             m.put("max", sb.getMax());
         }
         if (node instanceof TableView) {
-            tableInfo((TableView<?>) node, m);
+            TableInfo.tableInfo((TableView<?>) node, m);
         }
         if (node instanceof TreeView) {
-            treeInfo((TreeView<?>) node, m);
+            TableInfo.treeInfo((TreeView<?>) node, m);
         }
         if (node instanceof TreeTableView) {
-            treeTableInfo((TreeTableView<?>) node, m);
+            TableInfo.treeTableInfo((TreeTableView<?>) node, m);
         }
         if (node instanceof MenuBar) {
             List<Map<String, Object>> menus = new ArrayList<>();
@@ -418,270 +417,39 @@ final class NodeInfo {
             // Media support is optional and may not expose a player yet.
         }
     }
-
-    private static String str(Object o) {
+    static String str(Object o) {
         return o == null ? null : o.toString();
     }
 
-    /** Size of an items list; controls such as the TableView2 of ControlsFX set their items to null. */
     static int size(List<?> items) {
-        return items == null ? 0 : items.size();
+        return TableInfo.size(items);
     }
 
     static List<String> items(List<?> items) {
-        List<String> result = new ArrayList<>();
-        if (items == null) {
-            return result;
-        }
-        for (int i = 0; i < items.size() && i < MAX_ITEMS; i++) {
-            result.add(str(items.get(i)));
-        }
-        if (items.size() > MAX_ITEMS) {
-            result.add("... (" + (items.size() - MAX_ITEMS) + " more)");
-        }
-        return result;
+        return TableInfo.items(items);
     }
 
-    private static void tableInfo(TableView<?> table, Map<String, Object> m) {
-        List<Map<String, Object>> columns = new ArrayList<>();
-        for (TableColumn<?, ?> c : table.getColumns()) {
-            Map<String, Object> cm = new LinkedHashMap<>();
-            cm.put("text", c.getText());
-            if (c.getId() != null) {
-                cm.put("id", c.getId());
-            }
-            cm.put("visible", c.isVisible());
-            cm.put("width", c.getWidth());
-            if (c.getSortType() != null) {
-                cm.put("sortType", c.getSortType().name());
-            }
-            nestedColumns(c, cm);
-            columns.add(cm);
-        }
-        m.put("columns", columns);
-        List<String> sortOrder = new ArrayList<>();
-        for (TableColumn<?, ?> c : table.getSortOrder()) {
-            sortOrder.add(c.getText());
-        }
-        m.put("sortOrder", sortOrder);
-        m.put("rowCount", size(table.getItems()));
-        List<String> rows = new ArrayList<>();
-        for (int i = 0; i < size(table.getItems()) && i < MAX_ITEMS; i++) {
-            rows.add(rowText(table, i));
-        }
-        if (size(table.getItems()) > MAX_ITEMS) {
-            rows.add("... (" + (size(table.getItems()) - MAX_ITEMS) + " more)");
-        }
-        m.put("items", rows);
-        int selected = table.getSelectionModel().getSelectedIndex();
-        m.put("selectedIndex", selected);
-        m.put("selectedIndices", new ArrayList<>(table.getSelectionModel().getSelectedIndices()));
-        m.put("selectedItems", items(table.getSelectionModel().getSelectedItems()));
-        if (selected >= 0 && selected < size(table.getItems())) {
-            m.put("selectedRow", rowText(table, selected));
-        }
-    }
-
-    /** Row as "cell | cell | cell", which is also what fx_select matches against. */
     static String rowText(TableView<?> table, int row) {
-        StringBuilder sb = new StringBuilder();
-        for (TableColumn<?, ?> c : leafColumns(table.getColumns())) {
-            if (sb.length() > 0) {
-                sb.append(" | ");
-            }
-            sb.append(c.getCellData(row));
-        }
-        return sb.toString();
-    }
-
-    private static void treeInfo(TreeView<?> tree, Map<String, Object> m) {
-        List<String> rows = new ArrayList<>();
-        if (tree.getRoot() != null) {
-            collectTreeRows(tree.getRoot(), rows, 0);
-        }
-        m.put("items", rows);
-        int selectedIndex = tree.getSelectionModel().getSelectedIndex();
-        m.put("selectedIndex", selectedIndex);
-        m.put("selectedIndices", new ArrayList<>(tree.getSelectionModel().getSelectedIndices()));
-        m.put("selectedItems", treeItems(tree.getSelectionModel().getSelectedItems()));
-        TreeItem<?> selected = tree.getSelectionModel().getSelectedItem();
-        if (selected != null) {
-            m.put("selectedItem", treeItemText(selected));
-        }
-        List<String> expanded = new ArrayList<>();
-        if (tree.getRoot() != null) {
-            collectExpanded(tree.getRoot(), expanded);
-        }
-        m.put("expandedItems", expanded);
-    }
-
-    private static List<String> treeItems(List<? extends TreeItem<?>> items) {
-        List<String> result = new ArrayList<>();
-        for (int i = 0; i < items.size() && i < MAX_ITEMS; i++) {
-            result.add(treeItemText(items.get(i)));
-        }
-        if (items.size() > MAX_ITEMS) {
-            result.add("... (" + (items.size() - MAX_ITEMS) + " more)");
-        }
-        return result;
-    }
-
-    private static void collectExpanded(TreeItem<?> item, List<String> out) {
-        if (item.isExpanded() && !item.getChildren().isEmpty()) {
-            out.add(treeItemText(item));
-        }
-        for (TreeItem<?> child : item.getChildren()) {
-            if (out.size() >= MAX_ITEMS) {
-                out.add("... (more)");
-                return;
-            }
-            collectExpanded(child, out);
-        }
-    }
-
-    private static void collectTreeRows(TreeItem<?> item, List<String> out, int depth) {
-        for (TreeItem<?> child : item.getChildren()) {
-            if (out.size() >= MAX_ITEMS) {
-                out.add("... (more)");
-                return;
-            }
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < depth && i < 8; i++) {
-                sb.append("  ");
-            }
-            sb.append(treeItemText(child));
-            if (child.isExpanded() && !child.getChildren().isEmpty()) {
-                sb.append(" [expanded]");
-            }
-            out.add(sb.toString());
-            collectTreeRows(child, out, depth + 1);
-        }
+        return TableInfo.rowText(table, row);
     }
 
     static String treeItemText(TreeItem<?> item) {
-        return item.getValue() == null ? "null" : String.valueOf(item.getValue());
+        return TableInfo.treeItemText(item);
     }
 
-    private static void treeTableInfo(TreeTableView<?> table, Map<String, Object> m) {
-        List<Map<String, Object>> columns = new ArrayList<>();
-        for (TreeTableColumn<?, ?> c : table.getColumns()) {
-            Map<String, Object> cm = new LinkedHashMap<>();
-            cm.put("text", c.getText());
-            if (c.getId() != null) {
-                cm.put("id", c.getId());
-            }
-            cm.put("visible", c.isVisible());
-            cm.put("width", c.getWidth());
-            if (c.getSortType() != null) {
-                cm.put("sortType", c.getSortType().name());
-            }
-            nestedColumns(c, cm);
-            columns.add(cm);
-        }
-        m.put("columns", columns);
-        List<String> sortOrder = new ArrayList<>();
-        for (TreeTableColumn<?, ?> c : table.getSortOrder()) {
-            sortOrder.add(c.getText());
-        }
-        m.put("sortOrder", sortOrder);
-        int rows = table.getExpandedItemCount();
-        m.put("rowCount", rows);
-        List<String> items = new ArrayList<>();
-        for (int i = 0; i < rows && i < MAX_ITEMS; i++) {
-            TreeItem<?> item = table.getTreeItem(i);
-            if (item == null) {
-                // a collapsed hidden root still counts as one expanded row
-                continue;
-            }
-            StringBuilder sb = new StringBuilder();
-            for (int d = 0; d < table.getTreeItemLevel(item) && d < 8; d++) {
-                sb.append("  ");
-            }
-            sb.append(treeTableRowText(table, i));
-            if (item.isExpanded() && !item.getChildren().isEmpty()) {
-                sb.append(" [expanded]");
-            }
-            items.add(sb.toString());
-        }
-        if (rows > MAX_ITEMS) {
-            items.add("... (" + (rows - MAX_ITEMS) + " more)");
-        }
-        m.put("items", items);
-        int selected = table.getSelectionModel().getSelectedIndex();
-        m.put("selectedIndex", selected);
-        m.put("selectedIndices", new ArrayList<>(table.getSelectionModel().getSelectedIndices()));
-        List<String> selectedRows = new ArrayList<>();
-        for (int index : table.getSelectionModel().getSelectedIndices()) {
-            if (index >= 0 && index < rows && selectedRows.size() < MAX_ITEMS) {
-                selectedRows.add(treeTableRowText(table, index));
-            }
-        }
-        m.put("selectedItems", selectedRows);
-        if (selected >= 0 && selected < rows) {
-            m.put("selectedRow", treeTableRowText(table, selected));
-        }
-        List<String> expanded = new ArrayList<>();
-        if (table.getRoot() != null) {
-            collectExpanded(table.getRoot(), expanded);
-        }
-        m.put("expandedItems", expanded);
-    }
-
-    /** Visible row as "cell | cell | cell", which is also what fx_select matches against. */
     static String treeTableRowText(TreeTableView<?> table, int row) {
-        return treeTableItemText(table, table.getTreeItem(row));
+        return TableInfo.treeTableRowText(table, row);
     }
 
     static String treeTableItemText(TreeTableView<?> table, TreeItem<?> item) {
-        StringBuilder sb = new StringBuilder();
-        for (TreeTableColumn<?, ?> c : leafColumns(table.getColumns())) {
-            if (sb.length() > 0) {
-                sb.append(" | ");
-            }
-            sb.append(treeTableCellValue(c, table, item));
-        }
-        return sb.toString();
+        return TableInfo.treeTableItemText(table, item);
     }
 
-    /**
-     * The columns that hold cells, in display order: nested columns ("Full Name" over "First Name" and "Last
-     * Name") are replaced by their children. For a table without nested columns this is the column list itself.
-     */
-    @SuppressWarnings("unchecked")
     static <C extends TableColumnBase<?, ?>> List<C> leafColumns(List<C> columns) {
-        List<C> out = new ArrayList<>();
-        for (C c : columns) {
-            if (c.getColumns().isEmpty()) {
-                out.add(c);
-            } else {
-                out.addAll(leafColumns((List<C>) c.getColumns()));
-            }
-        }
-        return out;
+        return TableInfo.leafColumns(columns);
     }
 
-    /** Lists the texts of the child columns of a nested column header. */
-    private static void nestedColumns(TableColumnBase<?, ?> column, Map<String, Object> m) {
-        if (!column.getColumns().isEmpty()) {
-            List<String> children = new ArrayList<>();
-            for (TableColumnBase<?, ?> child : leafColumns(column.getColumns())) {
-                children.add(child.getText());
-            }
-            m.put("columns", children);
-        }
-    }
-
-    /**
-     * TreeTableColumn has no getCellData(int) (unlike TableColumn), so the cell value is produced by
-     * calling the column's own cell value factory, which is exactly what the renderer does.
-     */
-    @SuppressWarnings({"rawtypes", "unchecked"})
     static Object treeTableCellValue(TreeTableColumn<?, ?> column, TreeTableView<?> table, TreeItem<?> item) {
-        Callback factory = column.getCellValueFactory();
-        if (factory == null || item == null) {
-            return null;
-        }
-        Object observable = factory.call(new TreeTableColumn.CellDataFeatures(table, column, item));
-        return observable instanceof ObservableValue ? ((ObservableValue) observable).getValue() : observable;
+        return TableInfo.treeTableCellValue(column, table, item);
     }
 }

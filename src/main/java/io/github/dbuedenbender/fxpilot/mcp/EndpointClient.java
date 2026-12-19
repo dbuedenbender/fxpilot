@@ -89,7 +89,6 @@ final class EndpointClient {
         }
     }
 
-
     /**
      * True when two base URLs name the same endpoint. Loopback aliases (127.0.0.1, localhost, [::1]) are
      * equivalent, so a tool that passes the port of {@code FXPILOT_URL} still gets the configured token.
