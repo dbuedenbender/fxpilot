@@ -1,0 +1,52 @@
+name: App or control not handled
+description: FxPilot cannot read or drive a control, skin or third-party library in your app.
+title: "[Compatibility]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Custom controls, skins and libraries such as ControlsFX or AtlantaFX are where FxPilot needs reports most.
+        Please remove tokens, passwords and application data from output and screenshots.
+  - type: input
+    id: control
+    attributes:
+      label: Control or library
+      description: Class name and, for a library, its name and version.
+      placeholder: "org.controlsfx.control.CheckComboBox, ControlsFX 11.2.1"
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: FxPilot, Java and JavaFX versions
+      placeholder: "FxPilot 1.2.0, Java 21, JavaFX 21.0.6"
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: What did you try to do?
+      description: The tool call or prompt, for example fx_select on the control.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened?
+      description: Error code (for example UNSUPPORTED_NODE) and the relevant part of fx_get_node or fx_get_view.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal example
+      description: A small app, a public project or the steps to show the control. Optional, but it helps a lot.
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: I removed secrets and sensitive data from this report.
+          required: true

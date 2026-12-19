@@ -13,6 +13,12 @@
 - **Agent discovery files.** `llms.txt` and `SKILL.md` give LLMs and standalone agents a compact install and usage
   guide; `docs/use-with-claude.md` and the GitHub Pages landing page cover Claude Code, Claude Desktop and the app
   endpoint.
+- **Guide for other MCP clients.** `docs/use-with-other-clients.md` shows how to download the jar and register the
+  server in VS Code (Copilot), IntelliJ IDEA (Junie, AI Assistant), Cursor, Codex and Gemini CLI.
+- **JBang.** `jbang fxpilot-demo@dbuedenbender/fxpilot` starts the demo app with the endpoint, and
+  `jbang io.github.dbuedenbender:fxpilot:1.2.0` starts the MCP server, both without cloning or building.
+  `jbang-catalog.json` and `examples/jbang/` hold the aliases and the demo script.
+- **Gradle snippets** in the README for the dependency and for the Java agent.
 
 ### Changed
 

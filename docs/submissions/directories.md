@@ -106,11 +106,15 @@ https://cdn.jsdelivr.net/gh/dbuedenbender/fxpilot@main/docs/media/fxpilot-demo.m
 
 ## awesome-mcp-servers entry
 
-Add under the developer-tools or testing category:
+The list's check workflow requires `owner/repo` as link text, the Glama score badge and emojis from its legend. The
+Glama backlink is the badge in `README.md`; mention it in the pull request description. Add under "🖥️ OS Automation"
+(closest match) or "💻 Developer Tools":
 
 ```markdown
-- [FxPilot](https://github.com/dbuedenbender/fxpilot) - Drive and test a running JavaFX desktop app with Claude through a local MCP server and a Java agent.
+- [dbuedenbender/fxpilot](https://github.com/dbuedenbender/fxpilot) [![dbuedenbender/fxpilot MCP server](https://glama.ai/mcp/servers/dbuedenbender/fxpilot/badges/score.svg)](https://glama.ai/mcp/servers/dbuedenbender/fxpilot) ☕ 🏠 🍎 🪟 🐧 - Inspect, drive and test a running JavaFX desktop app through a Java agent: scene graph, clicks, text entry, tables, dialogs, screenshots and replayable plans.
 ```
+
+Java and JavaFX community channels are in [`community.md`](community.md).
 
 ## Glama build
 

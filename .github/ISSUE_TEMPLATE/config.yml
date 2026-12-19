@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Questions and ideas
+    url: https://github.com/dbuedenbender/fxpilot/discussions
+    about: Ask how to set up FxPilot, share how you use it or discuss an idea before it becomes an issue.
   - name: Security vulnerability
     url: https://github.com/dbuedenbender/fxpilot/security/advisories
     about: Please report vulnerabilities privately, not as a public issue.

@@ -28,6 +28,12 @@ Windows configuration file:
 
 After changing the file, quit Claude Desktop completely and start it again.
 
+## Other clients
+
+[`generic-mcp.json`](generic-mcp.json) uses the `mcpServers` format that Cursor, Junie, AI Assistant and Gemini CLI
+read. VS Code and Codex use other formats; [`docs/use-with-other-clients.md`](../../docs/use-with-other-clients.md)
+has a snippet for each.
+
 ## Token
 
 The endpoint generates a token by default and writes it to the per-user token file; the MCP server reads
