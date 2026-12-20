@@ -195,7 +195,9 @@ final class ToolDefinitions {
         t.add(tool("fx_click_menu", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.clickMenu(a, base),
                 "Fire a menu entry without opening the popup: pick the top-level menu and item by text, "
-                + "or use path for nested submenus. Leave item out to just open the menu.", menu));
+                + "or use path for nested submenus. selector may name a MenuBar (default: first MenuBar) or a "
+                + "MenuButton; for a MenuButton, path is the item or submenu path inside its items. Leave item out "
+                + "to just open the menu.", menu));
     }
 
     private static void defineRobotAndScreenshotTools(List<Entry> t) {
@@ -306,13 +308,28 @@ final class ToolDefinitions {
 
         t.add(tool("fx_record_start", Profile.STANDARD, Kind.LOCAL, NOT_RECORDED,
                 (a, base) -> Recorder.startRecording(a),
-                "Start recording a replayable plan. Captures mutating tools and passing fx_assert "
-                + "calls; the port argument is not recorded.",
-                props("name", "string", "Plan name (default: recording)")));
+                "Start recording a replayable plan. With source=\"agent\" (default) mutating tools and passing "
+                + "fx_assert calls are captured; with source=\"user\" real interactions in the JavaFX app (clicks, "
+                + "text input, checkbox/selection changes, table interactions and menu entries) are recorded into "
+                + "the same plan format so existing fx_replay works unchanged. The port argument is not recorded.",
+                props("name", "string", "Plan name (default: recording)",
+                        "source", "string", "agent (default) records MCP tool calls; user records manual interactions")));
         t.add(tool("fx_record_stop", Profile.STANDARD, Kind.LOCAL, NOT_RECORDED,
                 (a, base) -> Recorder.stopRecording(a),
-                "Stop recording and return the JSON plan, or write it to a file when 'file' is given.",
+                "Stop recording and return the JSON plan, or write it to a file when 'file' is given. Works for "
+                + "both agent and user-interaction recordings; skipped unmappable actions are reported.",
                 props("file", "string", "Target JSON file (optional)", "name", "string", "Plan name override")));
+        t.add(tool("fx_record_pause", Profile.STANDARD, Kind.LOCAL, NOT_RECORDED,
+                (a, base) -> Recorder.pauseRecording(a),
+                "Pause the active recording (agent or user mode). Pending text edits are flushed and further "
+                + "actions are ignored until fx_record_resume.", props()));
+        t.add(tool("fx_record_resume", Profile.STANDARD, Kind.LOCAL, NOT_RECORDED,
+                (a, base) -> Recorder.resumeRecording(a),
+                "Resume a paused recording so further actions are captured again.", props()));
+        t.add(tool("fx_record_discard", Profile.STANDARD, Kind.LOCAL, NOT_RECORDED,
+                (a, base) -> Recorder.discardRecording(a),
+                "Discard the active recording without writing a plan and report how many captured steps were dropped.",
+                props()));
         t.add(tool("fx_replay", Profile.STANDARD, Kind.WRITE, NOT_RECORDED,
                 (a, base) -> ReplayRunner.replay(a),
                 "Replay a recorded plan against the running app. Stops at the first failing step by default "
@@ -495,11 +512,11 @@ final class ToolDefinitions {
                         "page", "integer", "Page index"), "selector", "action"));
         t.add(tool("fx_menu", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.exec("menu", a, base),
-                "Fire a MenuBar entry by its full path ('File > Export > PDF'), descending into nested submenus "
-                + "without opening popups. Disabled items fail with NODE_DISABLED. fx_click_menu does the same and "
-                + "also accepts menu + item separately or just opens a menu; for a node's right-click menu use "
-                + "fx_context_menu. Check the fx_health notes for menu entries with real-world side effects.",
-                props("selector", "string", "MenuBar (default: the first MenuBar in the app)",
+                "Fire a MenuBar or MenuButton entry by its full path ('File > Export > PDF'), descending into "
+                + "nested submenus without opening popups. Disabled items fail with NODE_DISABLED. fx_click_menu does "
+                + "the same and also accepts menu + item separately or just opens a menu; for a node's right-click "
+                + "menu use fx_context_menu. Check the fx_health notes for menu entries with real-world side effects.",
+                props("selector", "string", "MenuBar or MenuButton (default: the first MenuBar in the app)",
                         "path", "string", "Menu texts separated by '>', e.g. File > Export > PDF"),
                 "path"));
         t.add(tool("fx_context_menu", Profile.STANDARD, Kind.WRITE, RECORDED,

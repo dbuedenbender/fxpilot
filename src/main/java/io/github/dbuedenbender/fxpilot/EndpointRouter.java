@@ -201,6 +201,29 @@ final class EndpointRouter {
                     });
                     sendJson(ex, 200, Map.of("status", "done"));
                     break;
+                case "/record/start":
+                    requirePostOnly(ex);
+                    sendJson(ex, 200, FxThread.query(() -> server.recorder.start(p.get("name"))));
+                    break;
+                case "/record/status":
+                    sendJson(ex, 200, FxThread.query(server.recorder::status));
+                    break;
+                case "/record/pause":
+                    requirePostOnly(ex);
+                    sendJson(ex, 200, FxThread.query(server.recorder::pause));
+                    break;
+                case "/record/resume":
+                    requirePostOnly(ex);
+                    sendJson(ex, 200, FxThread.query(server.recorder::resume));
+                    break;
+                case "/record/discard":
+                    requirePostOnly(ex);
+                    sendJson(ex, 200, FxThread.query(server.recorder::discard));
+                    break;
+                case "/record/stop":
+                    requirePostOnly(ex);
+                    sendJson(ex, 200, FxThread.query(server.recorder::stop));
+                    break;
                 case "/screenshot":
                     Window w = FxThread.query(() -> Selectors.window(p.get("window")));
                     Node node = p.containsKey("selector") ? FxThread.query(() -> Selectors.find(p.get("selector"), p.get("within"), p.get("nth"))) : null;
@@ -238,11 +261,16 @@ final class EndpointRouter {
     }
 
     private void requirePost(HttpExchange ex) {
-        if (!isPost(ex)) {
-            throw new FxPilotException(405, Codes.METHOD_NOT_ALLOWED, "use POST");
-        }
+        requirePostOnly(ex);
         if (server.readOnly) {
             throw new FxPilotException(403, Codes.READ_ONLY, "Endpoint is read-only (fxpilot.readonly=true)");
+        }
+    }
+
+    /** Recording is observational and stays available in read-only mode, but still requires POST. */
+    private static void requirePostOnly(HttpExchange ex) {
+        if (!isPost(ex)) {
+            throw new FxPilotException(405, Codes.METHOD_NOT_ALLOWED, "use POST");
         }
     }
 

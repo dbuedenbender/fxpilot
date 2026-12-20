@@ -23,6 +23,7 @@ import javafx.scene.control.Accordion;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.Pagination;
 import javafx.scene.control.Tab;
@@ -118,12 +119,17 @@ final class NavigationOps {
     }
 
     private static void menuPath(Node node, String path) {
-        if (!(node instanceof MenuBar)) {
-            throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, Selectors.typeName(node) + " is not a MenuBar");
-        }
         String[] parts = path.split("\\s*>\\s*");
         if (parts.length == 0) {
             throw new FxPilotException(400, Codes.BAD_REQUEST, "menu path is required");
+        }
+        if (node instanceof MenuButton) {
+            menuButtonPath((MenuButton) node, parts);
+            return;
+        }
+        if (!(node instanceof MenuBar)) {
+            throw new FxPilotException(400, Codes.UNSUPPORTED_NODE,
+                    Selectors.typeName(node) + " is not a MenuBar or MenuButton");
         }
         MenuBar bar = (MenuBar) node;
         Menu menu = findMenu(bar.getMenus(), parts[0]);
@@ -160,6 +166,39 @@ final class NavigationOps {
                 throw new FxPilotException(400, Codes.UNSUPPORTED_ACTION, "'" + label + "' is not a submenu");
             }
             current = next;
+        }
+    }
+
+    private static void menuButtonPath(MenuButton button, String[] parts) {
+        MenuItem item = findMenuItem(button.getItems(), parts[0].trim());
+        if (item == null) {
+            List<String> available = new ArrayList<>();
+            for (MenuItem entry : button.getItems()) {
+                available.add(entry.getText());
+            }
+            throw new FxPilotException(404, Codes.MENU_NOT_FOUND, "Menu item '" + parts[0].trim()
+                    + "' not found in MenuButton. Available: " + available);
+        }
+        for (int i = 0; i < parts.length; i++) {
+            if (i > 0) {
+                if (!(item instanceof Menu)) {
+                    throw new FxPilotException(400, Codes.UNSUPPORTED_ACTION,
+                            "'" + parts[i - 1].trim() + "' is not a submenu");
+                }
+                MenuItem next = findMenuItem(((Menu) item).getItems(), parts[i].trim());
+                if (next == null) {
+                    throw new FxPilotException(404, Codes.MENU_NOT_FOUND, "Menu item '" + parts[i].trim()
+                            + "' not found under '" + item.getText() + "'");
+                }
+                item = next;
+            }
+            requireEnabled(item);
+            DenyList.checkMenuItem(item);
+        }
+        if (item instanceof Menu) {
+            ((Menu) item).show();
+        } else {
+            item.fire();
         }
     }
 
