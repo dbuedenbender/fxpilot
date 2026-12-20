@@ -73,8 +73,12 @@ final class Screenshots {
     }
 
     static byte[] toPng(Image image) throws IOException {
+        return toPng(toBufferedImage(image));
+    }
+
+    static byte[] toPng(BufferedImage image) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ImageIO.write(toBufferedImage(image), "png", out);
+        ImageIO.write(image, "png", out);
         return out.toByteArray();
     }
 }

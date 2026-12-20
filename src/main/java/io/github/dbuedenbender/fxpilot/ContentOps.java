@@ -30,13 +30,15 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.util.Duration;
 
+import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import javax.imageio.ImageIO;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * WebView, charts, canvas, media, images and tooltips.
@@ -190,24 +192,48 @@ final class ContentOps {
     }
 
     static Map<String, Object> imageAction(Map<String, String> p) {
-        return FxThread.query(() -> {
+        AtomicReference<CapturedImage> captured = new AtomicReference<>();
+        Map<String, Object> result = FxThread.query(() -> {
             Node node = Params.node(p);
             if (!(node instanceof ImageView) || ((ImageView) node).getImage() == null) {
                 throw new FxPilotException(400, Codes.IMAGE_NOT_FOUND, Selectors.typeName(node) + " has no image");
             }
             Image image = ((ImageView) node).getImage();
-            Path path = Path.of(Params.req(p, "file"));
-            if (Files.exists(path) && !Params.bool(p, "overwrite")) {
-                throw new FxPilotException(409, Codes.CONFLICT, "File " + path.toAbsolutePath()
-                        + " exists; pass overwrite=true to replace it");
-            }
+            captured.set(new CapturedImage(Screenshots.toBufferedImage(image), image.getWidth(), image.getHeight()));
+            return Params.map("status", "done");
+        });
+        Path path = Path.of(Params.req(p, "file"));
+        if (Files.exists(path) && !Params.bool(p, "overwrite")) {
+            throw new FxPilotException(409, Codes.CONFLICT, "File " + path.toAbsolutePath()
+                    + " exists; pass overwrite=true to replace it");
+        }
+        CapturedImage source = captured.get();
+        try {
+            // Encode before touching the target, and keep all file I/O off the FX thread.
+            byte[] png = Screenshots.toPng(source.buffered);
             if (path.getParent() != null) {
                 Files.createDirectories(path.getParent());
             }
-            ImageIO.write(Screenshots.toBufferedImage(image), "png", path.toFile());
-            return Params.map("status", "done", "file", path.toAbsolutePath().toString(),
-                    "width", image.getWidth(), "height", image.getHeight());
-        });
+            Files.write(path, png);
+        } catch (IOException e) {
+            throw new FxPilotException(500, Codes.INTERNAL_ERROR, "Could not save image: " + e);
+        }
+        result.put("file", path.toAbsolutePath().toString());
+        result.put("width", source.width);
+        result.put("height", source.height);
+        return result;
+    }
+
+    private static final class CapturedImage {
+        final BufferedImage buffered;
+        final double width;
+        final double height;
+
+        CapturedImage(BufferedImage buffered, double width, double height) {
+            this.buffered = buffered;
+            this.width = width;
+            this.height = height;
+        }
     }
 
     static Map<String, Object> tooltip(Map<String, String> p) {

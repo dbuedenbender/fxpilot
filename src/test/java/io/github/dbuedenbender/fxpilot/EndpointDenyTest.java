@@ -69,8 +69,13 @@ class EndpointDenyTest extends UiTestBase {
     @Test
     void mnemonicOfADeniedButtonIsDenied() throws Exception {
         // FxPilot's key events carry no text and so do not fire mnemonics today; the check holds even if they did
-        assertTrue(FxThread.query(() -> !Selectors.find("nameField").getScene().getMnemonics().isEmpty()),
-                "the skin registers the mnemonic of _Purge");
+        boolean registered = FxThread.query(() -> {
+            Node purge = Selectors.find("purge");
+            // The skin registers the mnemonic when CSS is applied; a pulse is not guaranteed before the query.
+            purge.applyCss();
+            return !purge.getScene().getMnemonics().isEmpty();
+        });
+        assertTrue(registered, "the skin registers the mnemonic of _Purge");
         assertError(post("/exec", "op", "hotkey", "selector", "nameField", "keys", "ALT+P"), 403, "NODE_DENIED");
         assertError(post("/key", "selector", "nameField", "key", "P", "modifiers", "ALT"), 403, "NODE_DENIED");
         assertEquals("", status());
