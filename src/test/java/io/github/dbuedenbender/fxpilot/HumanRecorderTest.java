@@ -1059,6 +1059,8 @@ class HumanRecorderTest extends UiTestBase {
                 stage.setScene(new Scene(new javafx.scene.layout.StackPane(web), 400, 300));
                 stage.show();
                 stage.requestFocus();
+                stage.getScene().getRoot().applyCss();
+                stage.getScene().getRoot().layout();
                 stageRef[0] = stage;
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException(e);
@@ -1070,14 +1072,27 @@ class HumanRecorderTest extends UiTestBase {
         Stage stage = stageRef[0];
         try {
             long end = System.currentTimeMillis() + 10_000;
+            boolean ready = false;
             while (System.currentTimeMillis() < end) {
-                String state = FxThread.query(() -> String.valueOf(((javafx.concurrent.Worker<?>) Reflect.invoke(
-                        Reflect.invoke(Selectors.find("web"), "getEngine"), "getLoadWorker")).getState()));
-                if ("SUCCEEDED".equals(state)) {
+                String hit = FxThread.query(() -> {
+                    Node web = Selectors.find("web");
+                    Object engine = Reflect.invoke(web, "getEngine");
+                    String state = String.valueOf(((javafx.concurrent.Worker<?>) Reflect.invoke(engine, "getLoadWorker")).getState());
+                    if (!"SUCCEEDED".equals(state)) {
+                        return "";
+                    }
+                    // WebKit can finish the load before the page has a layout on macOS; wait until the button is hittable.
+                    Object elementId = Reflect.invoke(engine, "executeScript",
+                            "(function(){var e=document.elementFromPoint(10,10);return e&&e.id?e.id:'';})()");
+                    return elementId instanceof String ? (String) elementId : "";
+                });
+                if ("b".equals(hit)) {
+                    ready = true;
                     break;
                 }
                 Thread.sleep(50);
             }
+            assertTrue(ready, "WebView page did not become laid out in time");
             start();
             TestUi.onFx(() -> {
                 Node web = Selectors.find("web");
