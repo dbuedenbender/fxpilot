@@ -75,6 +75,7 @@ public final class FxPilotServer {
     private final boolean tokenFile;
     final boolean readOnly;
     final AuditLog audit;
+    final HumanRecorder recorder = new HumanRecorder();
     private final long startedAt = System.currentTimeMillis();
     final AtomicLong requests = new AtomicLong();
     private volatile String lastErrorCode;
@@ -208,6 +209,7 @@ public final class FxPilotServer {
 
     public static synchronized void stop() {
         if (instance != null) {
+            instance.recorder.shutdown();
             if (instance.tokenFile) {
                 TokenFile.deleteIfOwned(instance.server.getAddress().getPort(), instance.token);
             }

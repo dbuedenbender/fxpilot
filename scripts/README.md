@@ -119,7 +119,7 @@ scripts\fxpilot-mcp.cmd
 
 A jar that is already in the cache is not checked again. The Windows launcher downloads with PowerShell, not `curl.exe`, whose schannel backend fails on networks where the certificate revocation server is unreachable.
 
-Maintainers pin a new release with `scripts\pin-release.ps1 -Version <version>` or `scripts/pin-release.sh <version>`. It copies the version and the SHA-256 from Maven Central into all three scripts; run it after the deployment is published, see [docs/maven-central.md](../docs/maven-central.md).
+Maintainers pin a new release with `scripts\pin-release.ps1 -Version <version>` or `scripts/pin-release.sh <version>`. It copies the version and the SHA-256 from Maven Central into the three launcher scripts and the Claude Code plugin launcher; run it after the deployment is published, see [docs/maven-central.md](../docs/maven-central.md).
 
 ### Agent mode
 

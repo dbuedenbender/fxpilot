@@ -47,6 +47,18 @@ class LauncherScriptsTest {
     }
 
     @Test
+    void pluginLauncherPinsTheSameVersionAndChecksum() throws Exception {
+        Path file = Path.of("plugins", "fxpilot", "server", "index.js");
+        String text = Files.readString(file, StandardCharsets.UTF_8);
+        Matcher version = Pattern.compile("^const VERSION = \"([^\"]+)\"", Pattern.MULTILINE).matcher(text);
+        Matcher sha256 = Pattern.compile("^const SHA256 = \"([0-9a-f]{64})\"", Pattern.MULTILINE).matcher(text);
+        assertTrue(version.find(), "plugin launcher has no VERSION");
+        assertTrue(sha256.find(), "plugin launcher has no SHA256");
+        assertEquals(value("fxpilot-mcp.sh", "^DEFAULT_VERSION=\"([^\"]+)\""), version.group(1));
+        assertEquals(value("fxpilot-mcp.sh", "^DEFAULT_SHA256=\"([0-9a-f]{64})\""), sha256.group(1));
+    }
+
+    @Test
     void readmeNamesThePinnedLauncherVersion() throws Exception {
         String version = value("fxpilot-mcp.sh", "^DEFAULT_VERSION=\"([^\"]+)\"");
         String readme = Files.readString(Path.of("scripts", "README.md"), StandardCharsets.UTF_8);

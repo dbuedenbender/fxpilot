@@ -22,21 +22,21 @@ Windows (PowerShell):
 
 ```powershell
 New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\FxPilot" | Out-Null
-curl.exe -fLo "$env:LOCALAPPDATA\FxPilot\fxpilot-1.2.0.jar" https://repo1.maven.org/maven2/io/github/dbuedenbender/fxpilot/1.2.0/fxpilot-1.2.0.jar
+curl.exe -fLo "$env:LOCALAPPDATA\FxPilot\fxpilot-1.3.0.jar" https://repo1.maven.org/maven2/io/github/dbuedenbender/fxpilot/1.3.0/fxpilot-1.3.0.jar
 ```
 
 Linux and macOS:
 
 ```sh
 mkdir -p ~/.cache/fxpilot
-curl -fLo ~/.cache/fxpilot/fxpilot-1.2.0.jar https://repo1.maven.org/maven2/io/github/dbuedenbender/fxpilot/1.2.0/fxpilot-1.2.0.jar
+curl -fLo ~/.cache/fxpilot/fxpilot-1.3.0.jar https://repo1.maven.org/maven2/io/github/dbuedenbender/fxpilot/1.3.0/fxpilot-1.3.0.jar
 ```
 
 With [JBang](https://www.jbang.dev) you can skip the download: use `jbang` as the command and
-`io.github.dbuedenbender:fxpilot:1.2.0` as the only argument; see [`examples/jbang`](../examples/jbang/).
+`io.github.dbuedenbender:fxpilot:1.3.0` as the only argument; see [`examples/jbang`](../examples/jbang/).
 
-Maven Central publishes the SHA-256 next to the jar (`fxpilot-1.2.0.jar.sha256`). The examples below use
-`C:\Users\you\AppData\Local\FxPilot\fxpilot-1.2.0.jar`; replace it with your path. JSON needs the backslashes
+Maven Central publishes the SHA-256 next to the jar (`fxpilot-1.3.0.jar.sha256`). The examples below use
+`C:\Users\you\AppData\Local\FxPilot\fxpilot-1.3.0.jar`; replace it with your path. JSON needs the backslashes
 doubled.
 
 ## 2. Start your app with the endpoint
@@ -44,7 +44,7 @@ doubled.
 The MCP server only talks to an app that runs the FxPilot endpoint:
 
 ```bat
-java -javaagent:C:\path\to\fxpilot-1.2.0.jar=port=8765 -jar YourApp.jar
+java -javaagent:C:\path\to\fxpilot-1.3.0.jar=port=8765 -jar YourApp.jar
 ```
 
 The Maven dependency and `FxPilotServer.startIfEnabled()` work as well; see
@@ -63,7 +63,7 @@ Run **MCP: Add Server** from the command palette, or add the server to `.vscode/
     "fxpilot": {
       "type": "stdio",
       "command": "java",
-      "args": ["-jar", "C:\\Users\\you\\AppData\\Local\\FxPilot\\fxpilot-1.2.0.jar"],
+      "args": ["-jar", "C:\\Users\\you\\AppData\\Local\\FxPilot\\fxpilot-1.3.0.jar"],
       "env": { "FXPILOT_URL": "http://127.0.0.1:8765" }
     }
   }
@@ -85,7 +85,7 @@ applies to all projects (`.junie/mcp/mcp.json` in a project root applies to that
   "mcpServers": {
     "fxpilot": {
       "command": "java",
-      "args": ["-jar", "C:\\Users\\you\\AppData\\Local\\FxPilot\\fxpilot-1.2.0.jar"],
+      "args": ["-jar", "C:\\Users\\you\\AppData\\Local\\FxPilot\\fxpilot-1.3.0.jar"],
       "env": { "FXPILOT_URL": "http://127.0.0.1:8765" }
     }
   }
@@ -106,7 +106,7 @@ it is off.
 ### Codex (CLI and IDE extension)
 
 ```bat
-codex mcp add fxpilot --env FXPILOT_URL=http://127.0.0.1:8765 -- java -jar C:\Users\you\AppData\Local\FxPilot\fxpilot-1.2.0.jar
+codex mcp add fxpilot --env FXPILOT_URL=http://127.0.0.1:8765 -- java -jar C:\Users\you\AppData\Local\FxPilot\fxpilot-1.3.0.jar
 ```
 
 The command writes the server to `~/.codex/config.toml`, which the CLI and the IDE extension share. The equivalent
@@ -115,7 +115,7 @@ TOML:
 ```toml
 [mcp_servers.fxpilot]
 command = "java"
-args = ["-jar", 'C:\Users\you\AppData\Local\FxPilot\fxpilot-1.2.0.jar']
+args = ["-jar", 'C:\Users\you\AppData\Local\FxPilot\fxpilot-1.3.0.jar']
 env = { FXPILOT_URL = "http://127.0.0.1:8765" }
 ```
 
@@ -145,7 +145,7 @@ a client's custom instructions (for example `.github/copilot-instructions.md` or
 
 ## Too many tools
 
-The default `standard` profile offers 41 tools. If a client caps the number of tools or the model picks the wrong
+The default `standard` profile offers 44 tools. If a client caps the number of tools or the model picks the wrong
 ones, set `FXPILOT_TOOLS=core` (17 tools) next to `FXPILOT_URL`. `fx_exec` stays available in every profile, so no
 operation becomes unreachable. See [Tool profiles](tools.md#tool-profiles).
 

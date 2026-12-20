@@ -28,7 +28,7 @@ Or as a Maven dependency (the app must call `startIfEnabled` after `stage.show()
 <dependency>
   <groupId>io.github.dbuedenbender</groupId>
   <artifactId>fxpilot</artifactId>
-  <version>1.2.0</version>
+  <version>1.3.0</version>
 </dependency>
 ```
 

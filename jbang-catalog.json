@@ -1,7 +1,7 @@
 {
   "aliases": {
     "fxpilot": {
-      "script-ref": "io.github.dbuedenbender:fxpilot:1.2.0",
+      "script-ref": "io.github.dbuedenbender:fxpilot:1.3.0",
       "description": "FxPilot MCP server (stdio); set FXPILOT_URL to the app endpoint"
     },
     "fxpilot-demo": {

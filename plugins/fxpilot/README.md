@@ -19,13 +19,13 @@ No code change:
 java -javaagent:C:\path\to\fxpilot.jar=port=8765 -jar YourApp.jar
 ```
 
-Or as the Maven dependency `io.github.dbuedenbender:fxpilot:1.2.0`, calling `FxPilotServer.startIfEnabled()` after
+Or as the Maven dependency `io.github.dbuedenbender:fxpilot:1.3.0`, calling `FxPilotServer.startIfEnabled()` after
 `stage.show()` and starting with `-Dfxpilot.port=8765`. Java 11+ and JavaFX 11+ are required.
 
 ## What the plugin runs and downloads
 
-On first start the launcher downloads `fxpilot-1.2.0.jar` from Maven Central
-(`https://repo1.maven.org/maven2/io/github/dbuedenbender/fxpilot/1.2.0/`) into the plugin data directory and verifies
+On first start the launcher downloads `fxpilot-1.3.0.jar` from Maven Central
+(`https://repo1.maven.org/maven2/io/github/dbuedenbender/fxpilot/1.3.0/`) into the plugin data directory and verifies
 its SHA-256 (`305f62b0bd9017150a7ac778d949eb850120d7920248dcc06f4c2e07f643f296`) before running it. It starts the
 Maven Central jar with Java 11+ (`java` on `PATH`, or the configured executable) and connects only to the loopback
 endpoint in the app. It sends nothing to Maven Central or any other service after the download, has no telemetry, and

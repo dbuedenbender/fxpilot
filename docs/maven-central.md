@@ -50,19 +50,19 @@ gh secret set MAVEN_GPG_PASSPHRASE --repo dbuedenbender/fxpilot
 For an existing tag:
 
 ```bash
-gh workflow run release.yml --repo dbuedenbender/fxpilot --ref v1.2.0
+gh workflow run release.yml --repo dbuedenbender/fxpilot --ref v1.3.0
 ```
 
-`main` normally carries the next `-SNAPSHOT` version (for example `1.2.1-SNAPSHOT`), so a jar built from a
+`main` normally carries the next `-SNAPSHOT` version (for example `1.3.1-SNAPSHOT`), so a jar built from a
 branch cannot be mistaken for a release. For a new version, change `project.version` to the release version and
 update `CHANGELOG`, then push a matching tag:
 
 ```bash
-git tag -a v1.2.0 -m "FxPilot 1.2.0"
-git push origin v1.2.0
+git tag -a v1.3.0 -m "FxPilot 1.3.0"
+git push origin v1.3.0
 ```
 
-The workflow refuses to publish unless it runs on the tag that matches `project.version` (`v1.2.0` for `1.2.0`); a manual dispatch from a branch fails before anything is deployed. After the release, set `project.version` to the next `-SNAPSHOT` on `main`.
+The workflow refuses to publish unless it runs on the tag that matches `project.version` (`v1.3.0` for `1.3.0`); a manual dispatch from a branch fails before anything is deployed. After the release, set `project.version` to the next `-SNAPSHOT` on `main`.
 
 ## 6. Publish in the Central Portal
 
@@ -79,14 +79,14 @@ The workflow refuses to publish unless it runs on the tag that matches `project.
 Run this after the deployment is published in the portal, not before: the hash comes from `fxpilot-<version>.jar.sha256` on Maven Central, and a launcher that checks the new version against the previous hash would reject every download.
 
 ```bash
-scripts/pin-release.sh 1.2.0
+scripts/pin-release.sh 1.3.0
 ```
 
 ```powershell
-scripts\pin-release.ps1 -Version 1.2.0
+scripts\pin-release.ps1 -Version 1.3.0
 ```
 
-Both scripts set the version and the hash in all three files (`-Sha256` / a second argument pins a hash you already have). `LauncherScriptsTest` fails if the three files disagree. The release workflow prints a warning as long as the launchers still pin the previous version.
+Both scripts set the version and the hash in the three launcher scripts and the Claude Code plugin launcher (`-Sha256` / a second argument pins a hash you already have). `LauncherScriptsTest` fails if they disagree. The release workflow prints a warning as long as the launchers still pin the previous version.
 
 ## Local signing test
 

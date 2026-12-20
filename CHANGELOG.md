@@ -1,13 +1,17 @@
 # Changelog
 
-## Unreleased
+## [1.3.0] - 2026-12-20
+
+Distribution and hardening release. Easier installation with Claude and other MCP clients, macOS CI, stricter
+input validation, replay profile enforcement and several security fixes. All tools and existing arguments stay
+compatible; the new optional MCP arguments are additive.
 
 ### Added
 
 - **Claude Code plugin.** `claude plugin marketplace add dbuedenbender/fxpilot` then
   `claude plugin install fxpilot@fxpilot` installs the MCP server and a skill that explains the setup and the
   `fx_*` workflow to Claude.
-- **Claude Desktop MCPB.** `fxpilot-1.2.0.mcpb` bundles the MCP server with a Node launcher and the jar; Claude
+- **Claude Desktop MCPB.** `fxpilot-1.3.0.mcpb` bundles the MCP server with a Node launcher and the jar; Claude
   Desktop installs it with one click. It is listed in the official MCP Registry as
   `io.github.dbuedenbender/fxpilot`.
 - **Agent discovery files.** `llms.txt` and `SKILL.md` give LLMs and standalone agents a compact install and usage
@@ -16,19 +20,19 @@
 - **Guide for other MCP clients.** `docs/use-with-other-clients.md` shows how to download the jar and register the
   server in VS Code (Copilot), IntelliJ IDEA (Junie, AI Assistant), Cursor, Codex and Gemini CLI.
 - **JBang.** `jbang fxpilot-demo@dbuedenbender/fxpilot` starts the demo app with the endpoint, and
-  `jbang io.github.dbuedenbender:fxpilot:1.2.0` starts the MCP server, both without cloning or building.
+  `jbang io.github.dbuedenbender:fxpilot:1.3.0` starts the MCP server, both without cloning or building.
   `jbang-catalog.json` and `examples/jbang/` hold the aliases and the demo script.
-- **Gradle snippets** in the README for the dependency and for the Java agent.
+- **Gradle snippets** in the docs for the dependency and for the Java agent.
+- **More MCP tool arguments** expose existing endpoint capabilities: `fx_get_tree` accepts `limit`, `fx_wait_for`
+  accepts `property` and `propertyValue`, `fx_scroll_to` accepts `targetWithin` and `targetNth`, and `fx_table`
+  cell clicks accept `modifiers`. `/expand` accepts `requireVisible` and `requireEnabled`.
 
 ### Changed
 
 - CI also runs `clean verify` on `macos-latest`, so macOS is tested by the build instead of being listed as
   untested in the compatibility matrix.
 - Removed the unused `mcpb/icon.png`; the bundle build copies the icon from `docs/media/fxpilot-icon.png`.
-- `SECURITY.md` now states the actual token default (`auto`) and `scripts/README.md` names the pinned 1.2.0
-  launcher version instead of 1.1.1.
-- `main` now carries `1.2.1-SNAPSHOT`. A build from the branch no longer reports the released `1.2.0` while
-  containing later changes; a release commit sets the release version and tags it.
+- `SECURITY.md` now states the actual token default (`auto`).
 - The jar is reproducible for a given JDK: `project.build.outputTimestamp` fixes the archive entry timestamps, so
   two builds of the same commit with the same JDK produce the same bytes. CI builds the JDK 17 jar twice and
   compares them; cross-JDK builds still differ.
@@ -46,11 +50,39 @@
   `fx_exec` moved from C 2.8 to A 4.5 and `fx_table` from B 3.3 to A 4.5.
 - CI runs the deterministic TDQS lint against the built jar with `--fail-on warning`; a tool definition that
   regresses fails the build. The full model-scored report stays a manual `--hosted` run.
+- **Stricter boolean arguments.** String or numeric values where a boolean is expected are rejected with
+  `INVALID_VALUE` at the MCP boundary and in endpoint operations such as table column visibility, media mute and
+  property setters instead of being silently read as `false`.
+- **Replay enforces the active tool profile.** `fx_replay` and the replay CLI check every step against
+  `FXPILOT_TOOLS`, `FXPILOT_DANGEROUS` and `FXPILOT_EXEC`, so a plan cannot call tools hidden by the active
+  profile. Malformed plan steps are rejected before any step runs, including in `dryRun`/`listSteps`.
+- **Read-only mode matches the docs.** `fxpilot.readonly=true` rejects mutating actions and allows read-only POST
+  requests, queries and screenshots instead of rejecting every POST.
+- The plugin launcher uses a per-user data directory with restricted permissions, unique temporary downloads,
+  a download timeout, abort handling and cleanup on failure.
+- The docs were reorganized: README is a concise overview and the detailed guides live in `docs/`.
 
 ### Fixed
 
 - The MCP server reads generated token files only for loopback endpoints, so an `FXPILOT_URL` that points at
   another host never receives the local port's token.
+- Pending actions no longer leak passwords or other text into a recording; the recorder conservatively redacts
+  text for pending actions that may target a `PasswordField`, and a failed `fx_record_stop` keeps the recording.
+- Cancelled MCP requests no longer release the writer gate while an already-running task can still use it, and a
+  cancelled task no longer writes a late response.
+- The audit log records write and failed requests, including rejected host, auth, method and unknown-endpoint
+  requests.
+- Failure screenshots for replay steps fall back to the window when the failing step's selector no longer
+  matches.
+- Token file writes and ownership-checked deletes are serialized across threads and processes with a lock file;
+  a failed endpoint start removes its own token file and shutdown hook.
+- Tree and table edge cases: `TreeView` rows and indices honor `showRoot` and resolve selection by visible rows;
+  table edit/click/lookup/select/scroll validate row indices and return `ROW_NOT_FOUND`; a denied or disabled
+  lookup button cancels the cell editor; column text accepts an explicit empty value.
+- Action argument validation is stricter: unknown `clipboard`, `property`, `media` or `canvas` actions fail
+  instead of falling through, and a context menu waits up to 2 s for its popup instead of a fixed 150 ms.
+- Saving an `ImageView` image encodes the PNG and writes the file off the FX thread, so a slow disk no longer
+  blocks the UI thread or trips the 10 s FX timeout.
 - `Codes.forStatus` now has a unit test (all mappings and both fallbacks) and `Codes` is no longer excluded from
   the coverage gate.
 - The `v1.1.1` GitHub release now carries the jar, sources, Javadoc and `SHA256SUMS` from Maven Central like the

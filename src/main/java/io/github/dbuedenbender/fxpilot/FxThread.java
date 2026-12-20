@@ -34,7 +34,28 @@ final class FxThread {
     /** How long {@link #pending()} waits for the nested event loop of a modal dialog to answer. */
     private static final long DIALOG_QUERY_MS = 1_000;
 
+    /**
+     * Set while an endpoint task runs on the FX thread, so the human-interaction recorder can tell
+     * FxPilot's own clicks, text changes and menu activations from real user input.
+     */
+    private static final ThreadLocal<Boolean> SYNTHETIC = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
     private FxThread() {
+    }
+
+    /** True while the FX thread is executing work triggered by FxPilot itself. */
+    static boolean isSynthetic() {
+        return Boolean.TRUE.equals(SYNTHETIC.get());
+    }
+
+    private static <T> T synthetic(Callable<T> task) throws Exception {
+        boolean previous = Boolean.TRUE.equals(SYNTHETIC.get());
+        SYNTHETIC.set(Boolean.TRUE);
+        try {
+            return task.call();
+        } finally {
+            SYNTHETIC.set(previous);
+        }
     }
 
     /**
@@ -66,7 +87,7 @@ final class FxThread {
     private static <T> T query(Callable<T> task, long timeoutMs) {
         if (Platform.isFxApplicationThread()) {
             try {
-                return task.call();
+                return synthetic(task);
             } catch (RuntimeException e) {
                 throw e;
             } catch (Exception e) {
@@ -76,7 +97,7 @@ final class FxThread {
         CompletableFuture<T> future = new CompletableFuture<>();
         runLater(() -> {
             try {
-                future.complete(task.call());
+                future.complete(synthetic(task));
             } catch (Throwable t) {
                 future.completeExceptionally(t);
             }
@@ -192,7 +213,7 @@ final class FxThread {
         CompletableFuture<Void> done = new CompletableFuture<>();
         runLater(() -> {
             try {
-                result.set(task.call());
+                result.set(synthetic(task));
                 done.complete(null);
             } catch (Throwable t) {
                 done.completeExceptionally(t);

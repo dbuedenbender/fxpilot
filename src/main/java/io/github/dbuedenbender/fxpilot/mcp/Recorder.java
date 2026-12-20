@@ -17,6 +17,8 @@ package io.github.dbuedenbender.fxpilot.mcp;
 
 import io.github.dbuedenbender.fxpilot.internal.Json;
 
+import java.io.IOException;
+import java.net.ConnectException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,6 +27,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -32,11 +35,21 @@ import java.util.Map;
  * Replay execution lives in {@link ReplayRunner}; the CLI entry point in {@link ReplayCli}.
  */
 final class Recorder {
+    private enum Mode { AGENT, USER }
+
+    private static volatile Mode mode;
     private static volatile List<Object> recording;
     private static String recordingName;
     private static String recordingStartedAt;
+    private static boolean paused;
     /** Variable name per PasswordField and typed text (node ref + NUL + text) that the recording replaced. */
     private static Map<String, String> secrets;
+    /** Endpoint base URL of a user-interaction recording, used when later calls omit port. */
+    private static String recordingBase;
+    /** A stopped user-interaction plan that could not be written yet (bad or forbidden path). */
+    private static Map<String, Object> pendingUserPlan;
+    private static List<Map<String, Object>> pendingUserSkipped;
+    private static List<Map<String, Object>> pendingUserWarnings;
 
     /** Arguments that carry the text an action puts into its target node. */
     private static final List<String> TEXT_ARGS = List.of("text", "value");
@@ -44,26 +57,77 @@ final class Recorder {
     private Recorder() {
     }
 
-    static boolean isRecording() {
-        return recording != null;
+    static synchronized boolean isRecording() {
+        return mode != null;
     }
 
     static synchronized Map<String, Object> startRecording(Map<String, Object> a) {
-        if (recording != null) {
+        if (mode != null) {
             return Results.toolError("Already recording '" + recordingName + "'. Call fx_record_stop first.");
         }
+        Object rawSource = a.get("source");
+        String source = rawSource == null || String.valueOf(rawSource).isBlank()
+                ? "agent" : String.valueOf(rawSource).trim().toLowerCase(Locale.ROOT);
+        if (!"agent".equals(source) && !"user".equals(source)) {
+            throw new RpcError(-32602, "Invalid params: source must be 'agent' or 'user', not '" + rawSource + "'");
+        }
         Object name = a.get("name");
+        String resolvedName = name == null || String.valueOf(name).isBlank() ? "recording" : String.valueOf(name);
+        if ("user".equals(source)) {
+            return startUserRecording(a, resolvedName);
+        }
+        mode = Mode.AGENT;
         recording = new ArrayList<>();
         secrets = new LinkedHashMap<>();
-        recordingName = name == null || String.valueOf(name).isBlank() ? "recording" : String.valueOf(name);
+        recordingName = resolvedName;
         recordingStartedAt = Instant.now().toString();
+        paused = false;
         return Results.text("Recording '" + recordingName + "' started. Mutating tools and passing fx_assert calls are "
                 + "captured; fx_record_stop returns or writes the JSON plan.");
     }
 
+    private static Map<String, Object> startUserRecording(Map<String, Object> a, String name) {
+        String base = EndpointClient.baseUrl(a.get("port"));
+        Map<String, Object> args = new LinkedHashMap<>();
+        args.put("name", name);
+        String body;
+        try {
+            body = EndpointClient.post("/record/start", args, base);
+        } catch (RpcError e) {
+            throw e;
+        } catch (Exception e) {
+            return endpointFailure(e, base);
+        }
+        mode = Mode.USER;
+        recording = null;
+        secrets = null;
+        recordingName = name;
+        recordingBase = base;
+        paused = false;
+        pendingUserPlan = null;
+        pendingUserSkipped = null;
+        pendingUserWarnings = null;
+        Map<?, ?> status = null;
+        try {
+            Object parsed = Json.parse(body);
+            if (parsed instanceof Map) {
+                status = (Map<?, ?>) parsed;
+            }
+        } catch (RuntimeException ignored) {
+            // keep the local name/start time if the endpoint answer was not the expected envelope
+        }
+        Object startedAt = status == null ? null : status.get("startedAt");
+        recordingStartedAt = startedAt == null ? Instant.now().toString() : String.valueOf(startedAt);
+        return Results.text("Recording '" + recordingName + "' started in user-interaction mode. Perform the actions "
+                + "in the app; use fx_record_pause, fx_record_resume, fx_record_discard and fx_record_stop.");
+    }
+
     static synchronized Map<String, Object> stopRecording(Map<String, Object> a) throws Exception {
-        if (recording == null) {
+        if (mode == null) {
             return Results.toolError("Not recording. Call fx_record_start first.");
+        }
+        if (mode == Mode.USER) {
+            return stopUserRecording(a);
         }
         List<Object> steps = recording;
         Map<String, Object> plan = new LinkedHashMap<>();
@@ -97,9 +161,239 @@ final class Recorder {
                 + " step(s) written to " + path.toAbsolutePath() + secretsHint(secretNames));
     }
 
+    private static Map<String, Object> stopUserRecording(Map<String, Object> a) throws Exception {
+        List<Map<String, Object>> skipped;
+        List<Map<String, Object>> warnings;
+        Map<String, Object> plan;
+        if (pendingUserPlan != null) {
+            plan = pendingUserPlan;
+            skipped = pendingUserSkipped == null ? new ArrayList<>() : pendingUserSkipped;
+            warnings = pendingUserWarnings == null ? new ArrayList<>() : pendingUserWarnings;
+        } else {
+            String base = endpointBase(a);
+            String body;
+            try {
+                body = EndpointClient.post("/record/stop", new LinkedHashMap<>(), base);
+            } catch (RpcError e) {
+                throw e;
+            } catch (HttpFailure | IOException e) {
+                return endpointFailure(e, base);
+            }
+            Object parsed;
+            try {
+                parsed = Json.parse(body);
+            } catch (RuntimeException e) {
+                return Results.toolError("Unexpected /record/stop response: " + body);
+            }
+            if (!(parsed instanceof Map)) {
+                return Results.toolError("Unexpected /record/stop response: " + body);
+            }
+            Map<String, Object> envelope = Results.asMap(parsed);
+            if (!(envelope.get("plan") instanceof Map)) {
+                return Results.toolError("Unexpected /record/stop response: " + body);
+            }
+            plan = new LinkedHashMap<>(Results.asMap(envelope.get("plan")));
+            pendingUserPlan = plan;
+            pendingUserSkipped = mapList(envelope.get("skipped"));
+            pendingUserWarnings = mapList(envelope.get("warnings"));
+            skipped = pendingUserSkipped;
+            warnings = pendingUserWarnings;
+        }
+        Object override = a.get("name");
+        if (override != null && !String.valueOf(override).isBlank()) {
+            plan.put("name", String.valueOf(override));
+        }
+        if (!(plan.get("fxpilot") instanceof String) || String.valueOf(plan.get("fxpilot")).isBlank()) {
+            plan.put("fxpilot", FxPilotMcpServer.VERSION);
+        }
+        plan.put("planVersion", PLAN_VERSION);
+        List<String> secretNames = new ArrayList<>();
+        if (plan.get("secrets") instanceof List) {
+            for (Object secret : (List<?>) plan.get("secrets")) {
+                secretNames.add(String.valueOf(secret));
+            }
+        }
+        List<?> steps = plan.get("steps") instanceof List ? (List<?>) plan.get("steps") : List.of();
+        String json = Json.write(plan);
+        Object file = a.get("file");
+        if (file == null || String.valueOf(file).isBlank()) {
+            clearRecording();
+            return Results.text(json);
+        }
+        // The endpoint stopped its recording; keep the returned plan until the file has been written so a
+        // forbidden or bad path can be retried with an allowed one.
+        Path path = ToolCatalog.writablePath(String.valueOf(file));
+        if (path.getParent() != null) {
+            Files.createDirectories(path.getParent());
+        }
+        Files.writeString(path, json, StandardCharsets.UTF_8);
+        String planName = String.valueOf(plan.get("name"));
+        clearRecording();
+        return Results.text("Recording '" + planName + "' stopped: " + steps.size()
+                + " step(s) written to " + path.toAbsolutePath() + secretsHint(secretNames)
+                + skippedHint(skipped) + warningsHint(warnings));
+    }
+
+    static synchronized Map<String, Object> pauseRecording(Map<String, Object> a) {
+        if (mode == null) {
+            return Results.toolError("Not recording. Call fx_record_start first.");
+        }
+        if (mode == Mode.USER) {
+            if (pendingUserPlan != null) {
+                return Results.toolError("Recording has already stopped; call fx_record_stop to write the pending plan "
+                        + "or fx_record_discard to drop it.");
+            }
+            String base = endpointBase(a);
+            try {
+                EndpointClient.post("/record/pause", new LinkedHashMap<>(), base);
+            } catch (RpcError e) {
+                throw e;
+            } catch (Exception e) {
+                return endpointFailure(e, base);
+            }
+            return Results.text("Recording paused.");
+        }
+        if (paused) {
+            return Results.toolError("Recording is already paused.");
+        }
+        paused = true;
+        return Results.text("Recording paused. Actions are ignored until fx_record_resume.");
+    }
+
+    static synchronized Map<String, Object> resumeRecording(Map<String, Object> a) {
+        if (mode == null) {
+            return Results.toolError("Not recording. Call fx_record_start first.");
+        }
+        if (mode == Mode.USER) {
+            if (pendingUserPlan != null) {
+                return Results.toolError("Recording has already stopped; call fx_record_stop to write the pending plan "
+                        + "or fx_record_discard to drop it.");
+            }
+            String base = endpointBase(a);
+            try {
+                EndpointClient.post("/record/resume", new LinkedHashMap<>(), base);
+            } catch (RpcError e) {
+                throw e;
+            } catch (Exception e) {
+                return endpointFailure(e, base);
+            }
+            return Results.text("Recording resumed.");
+        }
+        if (!paused) {
+            return Results.toolError("Recording is not paused.");
+        }
+        paused = false;
+        return Results.text("Recording resumed.");
+    }
+
+    static synchronized Map<String, Object> discardRecording(Map<String, Object> a) {
+        if (mode == null) {
+            return Results.toolError("Not recording. Call fx_record_start first.");
+        }
+        if (mode == Mode.USER) {
+            int count;
+            if (pendingUserPlan != null) {
+                List<?> steps = pendingUserPlan.get("steps") instanceof List
+                        ? (List<?>) pendingUserPlan.get("steps") : List.of();
+                count = steps.size();
+                clearRecording();
+                return Results.text("Recording discarded: " + count + " captured step(s) dropped.");
+            }
+            String base = endpointBase(a);
+            String body;
+            try {
+                body = EndpointClient.post("/record/discard", new LinkedHashMap<>(), base);
+            } catch (RpcError e) {
+                throw e;
+            } catch (Exception e) {
+                return endpointFailure(e, base);
+            }
+            count = 0;
+            try {
+                Object parsed = Json.parse(body);
+                if (parsed instanceof Map && ((Map<?, ?>) parsed).get("discardedSteps") instanceof Number) {
+                    count = ((Number) ((Map<?, ?>) parsed).get("discardedSteps")).intValue();
+                }
+            } catch (RuntimeException ignored) {
+                // the endpoint accepted the discard; use the reported count when available
+            }
+            clearRecording();
+            return Results.text("Recording discarded: " + count + " captured step(s) dropped.");
+        }
+        int count = recording == null ? 0 : recording.size();
+        clearRecording();
+        return Results.text("Recording discarded: " + count + " captured step(s) dropped.");
+    }
+
+    private static String endpointBase(Map<String, Object> a) {
+        if (a.get("port") != null) {
+            return EndpointClient.baseUrl(a.get("port"));
+        }
+        return recordingBase != null ? recordingBase : EndpointClient.baseUrl(null);
+    }
+
+    private static Map<String, Object> endpointFailure(Exception e, String base) {
+        if (e instanceof HttpFailure) {
+            return Results.toolError(e.getMessage());
+        }
+        if (e instanceof ConnectException) {
+            return Results.toolError("Cannot reach the app at " + base + ". Start it with the FxPilot endpoint enabled "
+                    + "(-Dfxpilot.port=<port> or -javaagent:fxpilot.jar=port=<port>).");
+        }
+        return Results.toolError("I/O error talking to " + base + ": " + e);
+    }
+
+    private static List<Map<String, Object>> mapList(Object raw) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (raw instanceof List) {
+            for (Object item : (List<?>) raw) {
+                if (item instanceof Map) {
+                    out.add(new LinkedHashMap<>(Results.asMap(item)));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static String skippedHint(List<Map<String, Object>> skipped) {
+        return reportHint("Skipped", skipped, "unmappable action(s)", "skipped");
+    }
+
+    private static String warningsHint(List<Map<String, Object>> warnings) {
+        return reportHint("Warnings", warnings, "best-effort action(s)", "warnings");
+    }
+
+    private static String reportHint(String label, List<Map<String, Object>> entries, String what, String field) {
+        if (entries.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(". ").append(label).append(' ').append(entries.size())
+                .append(' ').append(what).append(": ");
+        int shown = Math.min(3, entries.size());
+        for (int i = 0; i < shown; i++) {
+            if (i > 0) {
+                sb.append("; ");
+            }
+            Map<String, Object> entry = entries.get(i);
+            sb.append(entry.get("action")).append(": ").append(entry.get("reason"));
+        }
+        if (entries.size() > shown) {
+            sb.append("; ...");
+        }
+        return sb.append(". The plan contains a '").append(field).append("' array with details.").toString();
+    }
+
     private static void clearRecording() {
+        mode = null;
         recording = null;
         secrets = null; // its keys hold the typed passwords
+        paused = false;
+        recordingName = null;
+        recordingStartedAt = null;
+        recordingBase = null;
+        pendingUserPlan = null;
+        pendingUserSkipped = null;
+        pendingUserWarnings = null;
     }
 
     private static String secretsHint(List<String> names) {
@@ -111,7 +405,8 @@ final class Recorder {
     }
 
     static synchronized void recordStep(String tool, Map<String, Object> args, Map<String, Object> result) {
-        if (recording == null || Boolean.TRUE.equals(result.get("isError")) || !ToolCatalog.isRecorded(tool)) {
+        if (mode != Mode.AGENT || recording == null || paused
+                || Boolean.TRUE.equals(result.get("isError")) || !ToolCatalog.isRecorded(tool)) {
             return;
         }
         Map<String, Object> recorded = copyArgs(args);
@@ -220,7 +515,7 @@ final class Recorder {
     }
 
     static synchronized void recordAssert(Map<String, Object> args) {
-        if (recording == null) {
+        if (mode != Mode.AGENT || recording == null || paused) {
             return;
         }
         Map<String, Object> step = new LinkedHashMap<>();

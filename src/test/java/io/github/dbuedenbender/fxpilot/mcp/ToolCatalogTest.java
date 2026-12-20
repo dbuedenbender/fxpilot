@@ -63,7 +63,7 @@ class ToolCatalogTest {
             assertEquals(e.kind == Kind.READ, annotations.get("readOnlyHint"), e.name);
             assertEquals(false, annotations.get("openWorldHint"));
         }
-        assertEquals(57, ToolCatalog.entries().size(), "tool count changed; update README and the profiles");
+        assertEquals(60, ToolCatalog.entries().size(), "tool count changed; update README and the profiles");
     }
 
     @Test
@@ -127,7 +127,7 @@ class ToolCatalogTest {
         assertTrue(core.size() <= 20, "core has " + core.size() + " tools");
         assertTrue(core.contains("fx_exec"), "fx_exec keeps every operation reachable");
         assertTrue(core.contains("fx_health") && core.contains("fx_get_view") && core.contains("fx_click"));
-        assertEquals(57, all.size());
+        assertEquals(60, all.size());
     }
 
     @Test
@@ -146,7 +146,8 @@ class ToolCatalogTest {
         Set<String> names = listedNames();
         assertTrue(names.containsAll(Set.of("fx_health", "fx_list_windows", "fx_get_view", "fx_find", "fx_click",
                 "fx_set_text", "fx_type", "fx_press_key", "fx_select", "fx_set_value", "fx_assert", "fx_wait_for",
-                "fx_screenshot", "fx_screenshot_diff", "fx_batch", "fx_record_start", "fx_record_stop", "fx_replay",
+                "fx_screenshot", "fx_screenshot_diff", "fx_batch", "fx_record_start", "fx_record_stop",
+                "fx_record_pause", "fx_record_resume", "fx_record_discard", "fx_replay",
                 "fx_exec")), "default profile is missing everyday tools: " + names);
         assertFalse(names.contains("fx_robot_click"), "robot tools stay opt-in with FXPILOT_TOOLS=all");
         assertFalse(names.contains("fx_web"), "the extended tools stay opt-in");

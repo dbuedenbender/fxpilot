@@ -16,12 +16,12 @@ Add the endpoint to the app, either as a Java agent without code changes:
 java -javaagent:C:\path\to\fxpilot.jar=port=8765 -jar YourApp.jar
 ```
 
-or as a Maven dependency (`io.github.dbuedenbender:fxpilot:1.2.0`), calling `FxPilotServer.startIfEnabled()` after
+or as a Maven dependency (`io.github.dbuedenbender:fxpilot:1.3.0`), calling `FxPilotServer.startIfEnabled()` after
 `stage.show()` and starting with `-Dfxpilot.port=8765`. Java 11+ and JavaFX 11+ are required. A token is generated
 by default; the MCP server reads the per-user token file. `token=none` turns authentication off.
 
 Install the Claude side with the plugin (`claude plugin marketplace add dbuedenbender/fxpilot`, then
-`claude plugin install fxpilot@fxpilot`), the `fxpilot-1.2.0.mcpb` Claude Desktop extension, or a manual MCP entry
+`claude plugin install fxpilot@fxpilot`), the `fxpilot-1.3.0.mcpb` Claude Desktop extension, or a manual MCP entry
 (`java -jar fxpilot.jar` with `FXPILOT_URL=http://127.0.0.1:8765`).
 
 ## Workflow
