@@ -181,7 +181,7 @@ final class ContentOps {
             case "stop": Reflect.invoke(player, "stop"); break;
             case "seek": Reflect.invoke(player, "seek", Duration.seconds(Params.doubleVal(p, "value", 0))); break;
             case "volume": Reflect.invoke(player, "setVolume", Params.doubleVal(p, "value", 0.5)); break;
-            case "mute": Reflect.invoke(player, "setMute", Boolean.parseBoolean(Params.opt(p, "value", "true"))); break;
+            case "mute": Reflect.invoke(player, "setMute", Params.bool(p, "value", true)); break;
             case "rate": Reflect.invoke(player, "setRate", Params.doubleVal(p, "value", 1)); break;
             case "status": break;
             default: throw new FxPilotException(400, Codes.INVALID_VALUE, "Unknown media action '" + action + "'");

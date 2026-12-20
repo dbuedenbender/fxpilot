@@ -168,7 +168,27 @@ final class EndpointClient {
         if (!token.isEmpty()) {
             b.header("X-FxPilot-Token", token);
         }
-        return b.timeout(Duration.ofSeconds(30)).build();
+        return b.timeout(requestTimeout()).build();
+    }
+
+    /**
+     * Must cover the endpoint's longest action wait ({@code fxpilot.actionTimeoutMs}, max 60 s), a possible
+     * pending-dialog query (1 s) and {@code settleMs} (max 10 s) plus a buffer. The old fixed 30 s timeout
+     * could fire while the endpoint was still running an action.
+     */
+    private static Duration requestTimeout() {
+        long actionTimeout = 2000;
+        String raw = System.getProperty("fxpilot.actionTimeoutMs", System.getenv("FXPILOT_ACTION_TIMEOUT_MS"));
+        if (raw != null && !raw.isBlank()) {
+            try {
+                actionTimeout = Math.max(100, Math.min(60_000, Long.parseLong(raw.trim())));
+            } catch (NumberFormatException ignored) {
+                // keep the default, like the endpoint
+            }
+        }
+        // Even without the property/env locally, the endpoint in another JVM may use its maximum (60 s).
+        long timeout = Math.max(76_000, actionTimeout + 16_000);
+        return Duration.ofMillis(Math.min(120_000, timeout));
     }
 
     private static String send(HttpRequest req) throws Exception {

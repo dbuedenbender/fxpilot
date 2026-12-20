@@ -304,9 +304,18 @@ final class InputOps {
             String targetSelector = p.get("target");
             if (targetSelector != null && !targetSelector.isBlank()) {
                 Node target = Selectors.find(targetSelector, p.get("targetWithin"), p.get("targetNth"));
-                Bounds targetBounds = target.getBoundsInParent();
-                Bounds contentBounds = pane.getContent() == null
-                        ? pane.getBoundsInLocal() : pane.getContent().getBoundsInLocal();
+                Node content = pane.getContent();
+                Bounds targetBounds;
+                Bounds contentBounds;
+                if (content != null) {
+                    Bounds sceneBounds = target.localToScene(target.getBoundsInLocal());
+                    targetBounds = sceneBounds == null
+                            ? target.getBoundsInParent() : content.sceneToLocal(sceneBounds);
+                    contentBounds = content.getBoundsInLocal();
+                } else {
+                    targetBounds = target.getBoundsInParent();
+                    contentBounds = pane.getBoundsInLocal();
+                }
                 double viewportHeight = pane.getViewportBounds().getHeight();
                 double viewportWidth = pane.getViewportBounds().getWidth();
                 pane.setVvalue(clamp((targetBounds.getMinY()) / Math.max(1,

@@ -66,14 +66,12 @@ final class Recorder {
             return Results.toolError("Not recording. Call fx_record_start first.");
         }
         List<Object> steps = recording;
-        recording = null;
         Map<String, Object> plan = new LinkedHashMap<>();
         plan.put("fxpilot", FxPilotMcpServer.VERSION);
         plan.put("planVersion", PLAN_VERSION);
         plan.put("name", recordingName);
         plan.put("createdAt", recordingStartedAt);
         List<String> secretNames = new ArrayList<>(new LinkedHashSet<>(secrets.values()));
-        secrets = null; // its keys hold the typed passwords
         if (!secretNames.isEmpty()) {
             plan.put("secrets", secretNames);
         }
@@ -85,15 +83,23 @@ final class Recorder {
         String json = Json.write(plan);
         Object file = a.get("file");
         if (file == null || String.valueOf(file).isBlank()) {
+            clearRecording();
             return Results.text(json);
         }
+        // Keep the recording until the file has been written: a bad path or I/O error must not lose it.
         Path path = ToolCatalog.writablePath(String.valueOf(file));
         if (path.getParent() != null) {
             Files.createDirectories(path.getParent());
         }
         Files.writeString(path, json, StandardCharsets.UTF_8);
+        clearRecording();
         return Results.text("Recording '" + plan.get("name") + "' stopped: " + steps.size()
                 + " step(s) written to " + path.toAbsolutePath() + secretsHint(secretNames));
+    }
+
+    private static void clearRecording() {
+        recording = null;
+        secrets = null; // its keys hold the typed passwords
     }
 
     private static String secretsHint(List<String> names) {
@@ -109,12 +115,18 @@ final class Recorder {
             return;
         }
         Map<String, Object> recorded = copyArgs(args);
-        Map<?, ?> passwordField = passwordFieldOf(result);
+        Map<?, ?> body = resultBody(result);
+        Map<?, ?> passwordField = passwordFieldOf(body);
+        String text = firstText(recorded);
         if (passwordField != null) {
-            redact(recorded, "${" + secretName(passwordField, firstText(recorded)) + "}");
-        } else if (Boolean.TRUE.equals(recorded.get("sensitive")) && firstText(recorded) != null) {
+            redact(recorded, "${" + secretName(passwordField, text) + "}");
+        } else if (sensitiveFlag(recorded) && text != null) {
             // a PIN or API key in an ordinary TextField: the caller marks it, the endpoint cannot know
-            redact(recorded, "${" + secretName(null, firstText(recorded)) + "}");
+            redact(recorded, "${" + secretName(null, text) + "}");
+        } else if (text != null && !text.isEmpty() && isPending(body) && mayTargetPasswordField(tool, recorded)) {
+            // A pending action may not yet have reached the endpoint task (or its target node info is missing).
+            // Conservatively redact text/value instead of ever writing a possible password into a plan.
+            redact(recorded, "${" + secretName(null, text) + "}");
         }
         Map<String, Object> step = new LinkedHashMap<>();
         step.put("tool", tool);
@@ -122,19 +134,45 @@ final class Recorder {
         recording.add(step);
     }
 
+    private static Map<?, ?> resultBody(Map<String, Object> result) {
+        try {
+            Object body = Json.parse(Results.textOf(result));
+            return body instanceof Map ? (Map<?, ?>) body : null;
+        } catch (RuntimeException e) {
+            return null; // not every tool answers with JSON
+        }
+    }
+
     /**
      * The target node from an action result when it is a PasswordField; the endpoint marks those as
      * {@code redacted} and never returns their text.
      */
-    private static Map<?, ?> passwordFieldOf(Map<String, Object> result) {
-        Object body;
-        try {
-            body = Json.parse(Results.textOf(result));
-        } catch (RuntimeException e) {
-            return null; // not every tool answers with JSON
-        }
-        Object node = body instanceof Map ? ((Map<?, ?>) body).get("node") : null;
+    private static Map<?, ?> passwordFieldOf(Map<?, ?> body) {
+        Object node = body == null ? null : body.get("node");
         return node instanceof Map && Boolean.TRUE.equals(((Map<?, ?>) node).get("redacted")) ? (Map<?, ?>) node : null;
+    }
+
+    private static boolean isPending(Map<?, ?> body) {
+        return body != null && "pending".equals(body.get("status"));
+    }
+
+    private static boolean sensitiveFlag(Map<String, Object> args) {
+        Object value = args.get("sensitive");
+        return Boolean.TRUE.equals(value)
+                || value instanceof String && "true".equalsIgnoreCase(((String) value).trim());
+    }
+
+    /** Tools that can write text into a PasswordField and therefore must be redacted when the answer is pending. */
+    private static boolean mayTargetPasswordField(String tool, Map<String, Object> args) {
+        if ("fx_set_text".equals(tool) || "fx_type".equals(tool) || "fx_text".equals(tool)
+                || "fx_property".equals(tool)) {
+            return true;
+        }
+        if ("fx_exec".equals(tool)) {
+            Object op = args.get("op");
+            return "textAction".equals(op) || "propertySet".equals(op);
+        }
+        return false;
     }
 
     /** fx_exec carries the operation arguments in a nested {@code args} object. */

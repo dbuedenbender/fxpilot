@@ -163,8 +163,18 @@ public final class FxPilotServer {
             }
             instance.warnIfOpen();
             System.err.println("[fxpilot] listening on http://127.0.0.1:" + bound);
-        } catch (IOException | IllegalArgumentException e) {
+        } catch (IOException | RuntimeException e) {
             if (instance != null) {
+                if (instance.tokenFile) {
+                    TokenFile.deleteIfOwned(instance.server.getAddress().getPort(), instance.token);
+                }
+                if (instance.tokenCleanup != null) {
+                    try {
+                        Runtime.getRuntime().removeShutdownHook(instance.tokenCleanup);
+                    } catch (IllegalStateException | SecurityException ignored) {
+                        // JVM is already shutting down or forbids removing hooks; the hook will delete the token file
+                    }
+                }
                 instance.server.stop(0);
                 instance.executor.shutdownNow();
             }
@@ -300,17 +310,15 @@ public final class FxPilotServer {
      * {@code Host} and an {@code Origin} on POST and cross-origin requests; FxPilot clients send
      * {@code Host: 127.0.0.1:<port>} and no {@code Origin}.
      */
-    boolean fromLoopbackClient(HttpExchange ex) throws IOException {
+    boolean fromLoopbackClient(HttpExchange ex) {
         int port = server.getAddress().getPort();
         String host = ex.getRequestHeaders().getFirst("Host");
         if (!isLoopbackHost(host, port)) {
-            EndpointRouter.sendJson(ex, 403, EndpointRouter.error(Codes.HOST_REJECTED, "Host header '" + host + "' does not name this endpoint; "
-                    + "use http://127.0.0.1:" + port, null));
-            return false;
+            throw new FxPilotException(403, Codes.HOST_REJECTED, "Host header '" + host + "' does not name this endpoint; "
+                    + "use http://127.0.0.1:" + port);
         }
         if (ex.getRequestHeaders().containsKey("Origin")) {
-            EndpointRouter.sendJson(ex, 403, EndpointRouter.error(Codes.ORIGIN_REJECTED, "requests from web pages (Origin header) are not accepted", null));
-            return false;
+            throw new FxPilotException(403, Codes.ORIGIN_REJECTED, "requests from web pages (Origin header) are not accepted");
         }
         return true;
     }
@@ -333,20 +341,18 @@ public final class FxPilotServer {
         EndpointRouter.parse(raw, into);
     }
 
-    boolean authorized(HttpExchange ex) throws IOException {
+    boolean authorized(HttpExchange ex) {
         if (token != null && !token.isEmpty()) {
             String given = ex.getRequestHeaders().getFirst("X-FxPilot-Token");
             if (given == null || !MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8),
                     token.getBytes(StandardCharsets.UTF_8))) {
-                EndpointRouter.sendJson(ex, 401, EndpointRouter.error(Codes.UNAUTHORIZED, "missing or wrong X-FxPilot-Token", null));
-                return false;
+                throw new FxPilotException(401, Codes.UNAUTHORIZED, "missing or wrong X-FxPilot-Token");
             }
             return true;
         }
         if (EndpointRouter.isPost(ex) && ex.getRequestHeaders().getFirst("X-FxPilot-Client") == null) {
-            EndpointRouter.sendJson(ex, 403, EndpointRouter.error(Codes.FORBIDDEN, "POST requires the header X-FxPilot-Client. It stops browser pages from "
-                    + "triggering actions on the local endpoint; the FxPilot MCP server sends it automatically.", null));
-            return false;
+            throw new FxPilotException(403, Codes.FORBIDDEN, "POST requires the header X-FxPilot-Client. It stops browser pages from "
+                    + "triggering actions on the local endpoint; the FxPilot MCP server sends it automatically.");
         }
         return true;
     }

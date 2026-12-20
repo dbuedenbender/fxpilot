@@ -108,7 +108,7 @@ final class TableInfo {
     static void treeInfo(TreeView<?> tree, Map<String, Object> m) {
         List<String> rows = new ArrayList<>();
         if (tree.getRoot() != null) {
-            collectTreeRows(tree.getRoot(), rows, 0);
+            collectTreeRows(tree.getRoot(), rows, 0, tree.isShowRoot());
         }
         m.put("items", rows);
         int selectedIndex = tree.getSelectionModel().getSelectedIndex();
@@ -150,8 +150,8 @@ final class TableInfo {
         }
     }
 
-    private static void collectTreeRows(TreeItem<?> item, List<String> out, int depth) {
-        for (TreeItem<?> child : item.getChildren()) {
+    private static void collectTreeRows(TreeItem<?> item, List<String> out, int depth, boolean includeSelf) {
+        if (includeSelf) {
             if (out.size() >= MAX_ITEMS) {
                 out.add("... (more)");
                 return;
@@ -160,12 +160,19 @@ final class TableInfo {
             for (int i = 0; i < depth && i < 8; i++) {
                 sb.append("  ");
             }
-            sb.append(treeItemText(child));
-            if (child.isExpanded() && !child.getChildren().isEmpty()) {
+            sb.append(treeItemText(item));
+            if (item.isExpanded() && !item.getChildren().isEmpty()) {
                 sb.append(" [expanded]");
             }
             out.add(sb.toString());
-            collectTreeRows(child, out, depth + 1);
+            depth++;
+        }
+        for (TreeItem<?> child : item.getChildren()) {
+            if (out.size() >= MAX_ITEMS) {
+                out.add("... (more)");
+                return;
+            }
+            collectTreeRows(child, out, depth, true);
         }
     }
 

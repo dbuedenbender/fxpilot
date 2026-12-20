@@ -91,9 +91,11 @@ public final class FxPilotMcpServer {
                 if (cancelled != null) {
                     Pending pending = running.remove(cancelled);
                     if (pending != null) {
+                        pending.cancelled = true;
                         pending.task.cancel(true);
-                        // a task cancelled before it ran never reaches its finally block
-                        gate.release(pending.ticket);
+                        // Only a task that never entered the gate needs its ticket released here; an entered
+                        // task may still be running (interrupts are cooperative) and releases in its finally.
+                        gate.cancelWaiting(pending.ticket);
                         sequencer.skip(pending.sequence);
                     }
                     continue;
@@ -110,10 +112,14 @@ public final class FxPilotMcpServer {
                         gate.enter(ticket);
                         response = handle(message, self.get().task::isCancelled);
                     } finally {
+                        Pending pendingSelf = self.get();
+                        if (pendingSelf != null && pendingSelf.cancelled) {
+                            response = null;
+                        }
                         gate.release(ticket);
                         sequencer.complete(seq, response, out);
                         if (key != null) {
-                            running.remove(key, self.get());
+                            running.remove(key, pendingSelf);
                         }
                     }
                     return null;
@@ -139,6 +145,7 @@ public final class FxPilotMcpServer {
         final FutureTask<Void> task;
         final Gate.Ticket ticket;
         final long sequence;
+        volatile boolean cancelled;
 
         Pending(FutureTask<Void> task, Gate.Ticket ticket, long sequence) {
             this.task = task;
@@ -210,6 +217,19 @@ public final class FxPilotMcpServer {
             } else {
                 writer = false;
             }
+            notifyAll();
+        }
+
+        /**
+         * Cancels a ticket that is still waiting. An entered ticket is left alone: its task may still be
+         * running after Thread.interrupt() and must release the gate only when it has actually finished.
+         */
+        synchronized void cancelWaiting(Ticket t) {
+            if (t.entered || t.released) {
+                return;
+            }
+            t.released = true;
+            waiting.remove(t);
             notifyAll();
         }
 

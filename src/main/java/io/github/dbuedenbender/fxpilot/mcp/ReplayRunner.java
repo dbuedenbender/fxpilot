@@ -81,8 +81,9 @@ final class ReplayRunner {
             return planError("Plan " + path.getFileName() + " has no steps array");
         }
         List<?> steps = (List<?>) rawSteps;
-        boolean stopOnError = !Boolean.FALSE.equals(a.get("stopOnError"));
-        boolean screenshotOnFailure = Boolean.TRUE.equals(a.get("screenshotOnFailure"));
+        validateSteps(steps);
+        boolean stopOnError = boolArg(a, "stopOnError", true);
+        boolean screenshotOnFailure = boolArg(a, "screenshotOnFailure", false);
         int retries = a.get("retries") instanceof Number ? ((Number) a.get("retries")).intValue() : 0;
         retries = Math.max(0, Math.min(10, retries));
         Map<String, Object> variables = a.get("variables") instanceof Map
@@ -91,8 +92,9 @@ final class ReplayRunner {
         List<String> missing = new ArrayList<>();
         if (plan.get("secrets") instanceof List) {
             for (Object secret : (List<?>) plan.get("secrets")) {
-                if (!variables.containsKey(String.valueOf(secret))) {
-                    missing.add(String.valueOf(secret));
+                String name = String.valueOf(secret);
+                if (!variables.containsKey(name) || variables.get(name) == null) {
+                    missing.add(name);
                 }
             }
         }
@@ -113,8 +115,8 @@ final class ReplayRunner {
                     + String.join(", ", unknown) + ". Pass them with fx_replay variables={\"" + first
                     + "\": \"...\"} or --var " + first + "=...");
         }
-        boolean listSteps = Boolean.TRUE.equals(a.get("listSteps"));
-        boolean dryRun = Boolean.TRUE.equals(a.get("dryRun"));
+        boolean listSteps = boolArg(a, "listSteps", false);
+        boolean dryRun = boolArg(a, "dryRun", false);
         if (listSteps || dryRun) {
             return checkOnly(path, steps, listSteps, dryRun);
         }
@@ -140,6 +142,12 @@ final class ReplayRunner {
             for (int attempt = 0; attempt <= retries; attempt++) {
                 try {
                     String blocked = ToolCatalog.dangerousBlocked(tool, args);
+                    if (blocked == null) {
+                        ToolCatalog.Entry entry = ToolCatalog.entry(tool);
+                        if (entry != null && !ToolCatalog.enabled(entry)) {
+                            blocked = ToolPolicy.disabledReason(tool, entry);
+                        }
+                    }
                     result = blocked != null ? Results.toolError(blocked)
                             : "fx_assert".equals(tool) ? Assertions.assertNode(args, false)
                             : ToolCatalog.invoke(tool == null ? "" : tool, args, EndpointClient.baseUrl(args.get("port")));
@@ -191,7 +199,7 @@ final class ReplayRunner {
                 Files.createDirectories(reportPath.getParent());
             }
             String reportXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                    + "<testsuite name=\"fxpilot\" tests=\"" + steps.size() + "\" failures=\"" + failed + "\">\n"
+                    + "<testsuite name=\"fxpilot\" tests=\"" + (passed + failed) + "\" failures=\"" + failed + "\">\n"
                     + report + "</testsuite>\n";
             Files.writeString(reportPath, reportXml, StandardCharsets.UTF_8);
         }
@@ -211,12 +219,41 @@ final class ReplayRunner {
 
     private static final java.util.regex.Pattern PLACEHOLDER = java.util.regex.Pattern.compile("\\$\\{([^}]+)\\}");
 
+    private static boolean boolArg(Map<String, Object> a, String name, boolean def) {
+        Object value = a.get(name);
+        if (value == null) {
+            return def;
+        }
+        if (value instanceof Boolean) {
+            return (Boolean) value;
+        }
+        throw new RpcError(-32602, name + " must be true or false");
+    }
+
+    /** Rejects malformed steps before any code runs, including in dryRun/listSteps. */
+    private static void validateSteps(List<?> steps) {
+        for (int i = 0; i < steps.size(); i++) {
+            Object raw = steps.get(i);
+            if (!(raw instanceof Map)) {
+                throw new RpcError(-32602, "Invalid params: step " + (i + 1) + " must be an object");
+            }
+            Map<?, ?> step = (Map<?, ?>) raw;
+            if (!(step.get("tool") instanceof String) || ((String) step.get("tool")).isBlank()) {
+                throw new RpcError(-32602, "Invalid params: step " + (i + 1) + " has no tool name");
+            }
+            Object args = step.get("args");
+            if (args != null && !(args instanceof Map)) {
+                throw new RpcError(-32602, "Invalid params: step " + (i + 1) + " args must be an object");
+            }
+        }
+    }
+
     /** dryRun/listSteps: the plan was read and its variables resolve; nothing is sent to the app. */
     private static Map<String, Object> checkOnly(Path path, List<?> steps, boolean listSteps, boolean dryRun) {
         Map<String, Object> structured = new LinkedHashMap<>();
         structured.put("status", "PASS");
         structured.put("steps", steps.size());
-        structured.put("dryRun", dryRun);
+        structured.put("dryRun", dryRun || listSteps);
         if (listSteps) {
             StringBuilder list = new StringBuilder();
             for (int i = 0; i < steps.size(); i++) {
@@ -294,7 +331,15 @@ final class ReplayRunner {
 
     private static void saveFailureScreenshot(Map<String, Object> args, String file, String base) {
         try {
-            byte[] png = ScreenshotTools.capture(ToolHandlers.withSelector(args, "window"), base);
+            byte[] png;
+            try {
+                png = ScreenshotTools.capture(ToolHandlers.withSelector(args, "window"), base);
+            } catch (InterruptedException e) {
+                throw e;
+            } catch (Exception selectorFailed) {
+                // The failed step's selector often no longer exists; fall back to a screenshot of the window.
+                png = ScreenshotTools.capture(ToolHandlers.pick(args, "window"), base);
+            }
             Path path = ToolCatalog.writablePath(file);
             if (path.getParent() != null) {
                 Files.createDirectories(path.getParent());

@@ -294,9 +294,7 @@ final class NavigationOps {
                     + "' was vetoed by the application (onCloseRequest)");
         }
         tabs.getTabs().remove(tab);
-        if (tab.getOnClosed() != null) {
-            Event.fireEvent(tab, new Event(Tab.CLOSED_EVENT));
-        }
+        Event.fireEvent(tab, new Event(Tab.CLOSED_EVENT));
     }
 
     private static Tab findTab(TabPane tabs, String text, int index) {

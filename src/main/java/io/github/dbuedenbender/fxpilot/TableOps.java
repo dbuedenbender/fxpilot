@@ -154,6 +154,7 @@ final class TableOps {
         if (node instanceof TableView) {
             TableView<?> table = (TableView<?>) node;
             TableColumn<?, ?> col = tableColumn(table, column);
+            requireRow(node, row);
             table.getSelectionModel().select(row);
             table.scrollTo(row);
             table.edit(row, (TableColumn) col);
@@ -162,6 +163,7 @@ final class TableOps {
         if (node instanceof TreeTableView) {
             TreeTableView<?> table = (TreeTableView<?>) node;
             TreeTableColumn<?, ?> col = treeTableColumn(table, column);
+            requireRow(node, row);
             table.getSelectionModel().select(row);
             table.scrollTo(row);
             table.edit(row, (TreeTableColumn) col);
@@ -234,9 +236,14 @@ final class TableOps {
                         + buttons.size() + " buttons in the editor)");
             }
             Button button = buttons.get(index);
-            DenyList.checkDenied("lookup button", button);
-            if (button.isDisabled()) {
-                throw new FxPilotException(409, Codes.NODE_DISABLED, "lookup button is disabled");
+            try {
+                DenyList.checkDenied("lookup button", button);
+                if (button.isDisabled()) {
+                    throw new FxPilotException(409, Codes.NODE_DISABLED, "lookup button is disabled");
+                }
+            } catch (RuntimeException e) {
+                cancelEditing(n);
+                throw e;
             }
             button.fire();
         });
@@ -247,6 +254,7 @@ final class TableOps {
         if (node instanceof TableView) {
             TableView<?> table = (TableView<?>) node;
             TableColumn<?, ?> col = tableColumn(table, column);
+            requireRow(node, row);
             if (scroll) {
                 table.scrollTo(row);
             }
@@ -263,6 +271,7 @@ final class TableOps {
         } else if (node instanceof TreeTableView) {
             TreeTableView<?> table = (TreeTableView<?>) node;
             TreeTableColumn<?, ?> col = treeTableColumn(table, column);
+            requireRow(node, row);
             if (scroll) {
                 table.scrollTo(row);
             }
@@ -282,6 +291,20 @@ final class TableOps {
         }
         throw new FxPilotException(404, Codes.NODE_NOT_FOUND, "Cell " + row + "/" + column
                 + " is not rendered; scroll it into view first");
+    }
+
+    private static void requireRow(Node node, int row) {
+        if (node instanceof TableView) {
+            int count = TableInfo.size(((TableView<?>) node).getItems());
+            if (row < 0 || row >= count) {
+                throw new FxPilotException(404, Codes.ROW_NOT_FOUND, "Row " + row + " not found (" + count + " rows)");
+            }
+        } else if (node instanceof TreeTableView) {
+            int count = ((TreeTableView<?>) node).getExpandedItemCount();
+            if (row < 0 || row >= count) {
+                throw new FxPilotException(404, Codes.ROW_NOT_FOUND, "Row " + row + " not found (" + count + " visible rows)");
+            }
+        }
     }
 
     private static Map<String, Object> editorInfo(Node node, int row, String column) {
@@ -405,10 +428,14 @@ final class TableOps {
     static void tableSort(Node node, Map<String, String> p) {
         String column = Params.req(p, "column");
         String order = Params.opt(p, "order", "ASCENDING");
+        if (!"ASCENDING".equalsIgnoreCase(order) && !"DESCENDING".equalsIgnoreCase(order)) {
+            throw new FxPilotException(400, Codes.INVALID_VALUE, "order must be ASCENDING or DESCENDING, not '" + order + "'");
+        }
+        boolean descending = "DESCENDING".equalsIgnoreCase(order);
         if (node instanceof TableView) {
             TableView<?> table = (TableView<?>) node;
             TableColumn<?, ?> col = tableColumn(table, column);
-            col.setSortType("DESCENDING".equalsIgnoreCase(order)
+            col.setSortType(descending
                     ? TableColumn.SortType.DESCENDING : TableColumn.SortType.ASCENDING);
             table.getSortOrder().setAll((TableColumn) col);
             table.sort();
@@ -417,7 +444,7 @@ final class TableOps {
         if (node instanceof TreeTableView) {
             TreeTableView<?> table = (TreeTableView<?>) node;
             TreeTableColumn<?, ?> col = treeTableColumn(table, column);
-            col.setSortType("DESCENDING".equalsIgnoreCase(order)
+            col.setSortType(descending
                     ? TreeTableColumn.SortType.DESCENDING : TreeTableColumn.SortType.ASCENDING);
             table.getSortOrder().setAll((TreeTableColumn) col);
             table.sort();
@@ -433,7 +460,7 @@ final class TableOps {
             TableView<?> table = (TableView<?>) node;
             TableColumn<?, ?> col = tableColumn(table, column);
             switch (action) {
-                case "visible": col.setVisible(Boolean.parseBoolean(Params.opt(p, "value", "true"))); break;
+                case "visible": col.setVisible(Params.bool(p, "value", true)); break;
                 case "width": col.setPrefWidth(Params.doubleVal(p, "value", col.getWidth())); break;
                 case "order": {
                     requireTopLevel(table.getColumns().contains(col), col.getText());
@@ -442,7 +469,7 @@ final class TableOps {
                     table.getColumns().add(Math.max(0, Math.min(index, table.getColumns().size())), (TableColumn) col);
                     break;
                 }
-                case "text": col.setText(Params.opt(p, "value", col.getText())); break;
+                case "text": col.setText(p.get("value") != null ? p.get("value") : col.getText()); break;
                 default: throw new FxPilotException(400, Codes.INVALID_VALUE, "Unknown column action '" + action + "'");
             }
             return;
@@ -451,7 +478,7 @@ final class TableOps {
             TreeTableView<?> table = (TreeTableView<?>) node;
             TreeTableColumn<?, ?> col = treeTableColumn(table, column);
             switch (action) {
-                case "visible": col.setVisible(Boolean.parseBoolean(Params.opt(p, "value", "true"))); break;
+                case "visible": col.setVisible(Params.bool(p, "value", true)); break;
                 case "width": col.setPrefWidth(Params.doubleVal(p, "value", col.getWidth())); break;
                 case "order": {
                     requireTopLevel(table.getColumns().contains(col), col.getText());
@@ -460,7 +487,7 @@ final class TableOps {
                     table.getColumns().add(Math.max(0, Math.min(index, table.getColumns().size())), (TreeTableColumn) col);
                     break;
                 }
-                case "text": col.setText(Params.opt(p, "value", col.getText())); break;
+                case "text": col.setText(p.get("value") != null ? p.get("value") : col.getText()); break;
                 default: throw new FxPilotException(400, Codes.INVALID_VALUE, "Unknown column action '" + action + "'");
             }
             return;
@@ -474,10 +501,14 @@ final class TableOps {
         if (model == null) {
             throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, Selectors.typeName(node) + " has no selection model");
         }
+        if (!(node instanceof TableView) && !(node instanceof TreeTableView)) {
+            throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, Selectors.typeName(node) + " is not a TableView/TreeTableView");
+        }
+        requireRow(node, row);
         model.clearAndSelect(row);
         if (node instanceof TableView) {
             ((TableView<?>) node).scrollTo(row);
-        } else if (node instanceof TreeTableView) {
+        } else {
             ((TreeTableView<?>) node).scrollTo(row);
         }
     }
@@ -485,10 +516,12 @@ final class TableOps {
     static void tableScroll(Node node, Map<String, String> p) {
         int row = row(node, p);
         if (node instanceof TableView) {
+            requireRow(node, row);
             ((TableView<?>) node).scrollTo(row);
             return;
         }
         if (node instanceof TreeTableView) {
+            requireRow(node, row);
             ((TreeTableView<?>) node).scrollTo(row);
             return;
         }

@@ -93,6 +93,10 @@ final class Actions {
     static void setText(Node node, String text, Commit commit, boolean typed) {
         TextInputControl t = textInput(node);
         if (typed) {
+            if (text.length() > MAX_TYPED) {
+                throw new FxPilotException(400, Codes.INVALID_VALUE, "text for type is longer than " + MAX_TYPED
+                        + " characters; use setText");
+            }
             t.requestFocus();
             t.clear();
             type(node, text, commit);
@@ -223,7 +227,16 @@ final class Actions {
             }
         } else if (node instanceof Toggle && node instanceof ButtonBase) {
             if (((Toggle) node).isSelected() != checked) {
+                if (node instanceof RadioButton && !checked && ((RadioButton) node).isSelected()
+                        && ((RadioButton) node).getToggleGroup() != null) {
+                    throw new FxPilotException(409, Codes.UNSUPPORTED_ACTION,
+                            "A selected RadioButton in a ToggleGroup cannot be unchecked; select another radio button instead");
+                }
                 ((ButtonBase) node).fire();
+                if (((Toggle) node).isSelected() != checked) {
+                    throw new FxPilotException(409, Codes.ACTION_FAILED,
+                            Selectors.typeName(node) + " did not change its selected state to " + checked);
+                }
             }
         } else {
             javafx.beans.property.BooleanProperty selected = selectedProperty(node);

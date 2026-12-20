@@ -106,15 +106,20 @@ final class TreeSelection {
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     private static void selectTreeRow(TreeView<?> tree, String value, String index) {
-        List<TreeItem<?>> all = new ArrayList<>();
-        if (tree.getRoot() != null) {
-            collectTreeItems(tree.getRoot(), all);
-        }
         TreeItem<?> hit = null;
         if (index != null && !index.isBlank()) {
             int i = Integer.parseInt(index.trim());
-            hit = i >= 0 && i < all.size() ? all.get(i) : null;
-        } else {
+            // Same visible/expanded row addressing as TreeTableView and set_expanded.
+            hit = i >= 0 && i < tree.getExpandedItemCount() ? tree.getTreeItem(i) : null;
+        } else if (value != null && tree.getRoot() != null) {
+            List<TreeItem<?>> all = new ArrayList<>();
+            TreeItem<?> root = tree.getRoot();
+            if (tree.isShowRoot()) {
+                all.add(root);
+            }
+            for (TreeItem<?> child : root.getChildren()) {
+                collectTreeItems(child, all);
+            }
             for (TreeItem<?> item : all) {
                 if (TableInfo.treeItemText(item).equals(value)) {
                     hit = item;
@@ -123,16 +128,16 @@ final class TreeSelection {
             }
         }
         if (hit == null) {
-            throw new FxPilotException(404, Codes.TREE_ITEM_NOT_FOUND, "Tree item not found (" + all.size()
-                    + " items). Pass index or the item text, see fx_get_node.");
+            throw new FxPilotException(404, Codes.TREE_ITEM_NOT_FOUND, "Tree item not found ("
+                    + tree.getExpandedItemCount() + " visible rows). Pass index or the item text, see fx_get_node.");
         }
         expandParents(hit);
         ((TreeView) tree).getSelectionModel().select((TreeItem) hit);
     }
 
-    private static void collectTreeItems(TreeItem<?> parent, List<TreeItem<?>> out) {
-        for (TreeItem<?> child : parent.getChildren()) {
-            out.add(child);
+    private static void collectTreeItems(TreeItem<?> item, List<TreeItem<?>> out) {
+        out.add(item);
+        for (TreeItem<?> child : item.getChildren()) {
             collectTreeItems(child, out);
         }
     }
@@ -245,6 +250,9 @@ final class TreeSelection {
         }
         if (value == null || tree.getRoot() == null) {
             return null;
+        }
+        if (tree.isShowRoot() && TableInfo.treeItemText(tree.getRoot()).equals(value)) {
+            return tree.getRoot();
         }
         return findTreeItem(tree.getRoot(), value);
     }

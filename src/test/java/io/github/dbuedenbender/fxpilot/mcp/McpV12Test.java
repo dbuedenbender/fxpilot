@@ -112,6 +112,30 @@ class McpV12Test {
     }
 
     @Test
+    void cancelWaitingDoesNotReleaseAnEnteredTicket() throws Exception {
+        FxPilotMcpServer.Gate gate = new FxPilotMcpServer.Gate();
+        FxPilotMcpServer.Gate.Ticket running = gate.ticket(false);
+        FxPilotMcpServer.Gate.Ticket next = gate.ticket(false);
+        gate.enter(running);
+        gate.cancelWaiting(running);
+        assertFalse(gate.idle(), "an entered ticket must keep the gate until its finally releases it");
+        Thread waiter = new Thread(() -> {
+            try {
+                gate.enter(next);
+            } catch (InterruptedException ignored) {
+                // not expected in this test
+            }
+        });
+        waiter.start();
+        Thread.sleep(100);
+        assertTrue(waiter.isAlive(), "the next writer must still wait for the entered ticket");
+        gate.release(running);
+        waiter.join(5000);
+        gate.release(next);
+        assertTrue(gate.idle());
+    }
+
+    @Test
     void sequencerWritesInRequestOrderAndSkipsCancelled() {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         PrintStream out = new PrintStream(bytes, true, StandardCharsets.UTF_8);
@@ -248,6 +272,60 @@ class McpV12Test {
         assertTrue(json.contains("\"text\":\"${password2}\""), json);
         assertTrue(json.contains("\"text\":\"visible\""), json);
         assertTrue(json.contains("\"secrets\":[\"password\",\"password2\"]"), json);
+    }
+
+    @Test
+    void pendingActionsNeverRecordPasswordOrTextInClear() throws Exception {
+        Recorder.startRecording(Map.of());
+        Recorder.recordStep("fx_set_text", Map.of("selector", "password", "text", "s3cret-pending"),
+                Results.text("{\"status\":\"pending\",\"pendingReason\":\"modal-dialog\"}"));
+        Recorder.recordStep("fx_type", Map.of("selector", "password", "text", "s3cret-typed"),
+                Results.text("{\"status\":\"pending\",\"node\":{\"ref\":\"VBox[0]/PasswordField[0]\",\"redacted\":true}}"));
+        Recorder.recordStep("fx_exec", Map.of("op", "textAction",
+                        "args", Map.of("selector", "password", "action", "replace", "value", "s3cret-exec")),
+                Results.text("{\"status\":\"pending\"}"));
+        String json = Results.textOf(Recorder.stopRecording(Map.of()));
+        assertFalse(json.contains("s3cret"), json);
+        assertTrue(json.contains("\"secrets\":["), json);
+    }
+
+    @Test
+    void failedStopKeepsTheRecordingForRetry() throws Exception {
+        ToolCatalog.configure(ToolCatalog.Profile.ALL, false);
+        Recorder.startRecording(Map.of());
+        Recorder.recordStep("fx_click", Map.of("selector", "okButton"), Results.text("{\"status\":\"done\"}"));
+        Path outside = work.resolve("outside-plan.json");
+        assertThrows(ToolError.class, () -> Recorder.stopRecording(Map.of("file", outside.toString())));
+        assertTrue(Recorder.isRecording(), "the failed stop must not discard the recording");
+        String json = Results.textOf(Recorder.stopRecording(Map.of()));
+        assertTrue(json.contains("fx_click"), json);
+        assertFalse(Recorder.isRecording());
+    }
+
+    @Test
+    void replayRejectsMalformedStepsEvenInDryRun() throws Exception {
+        String plan = write("bad-dry.json", "{\"steps\":[1]}");
+        assertThrows(RpcError.class, () -> Recorder.replay(Map.of("file", plan, "dryRun", true)));
+        assertThrows(RpcError.class, () -> Recorder.replay(Map.of("file", plan, "listSteps", true)));
+    }
+
+    @Test
+    void replayChecksTheToolProfile() throws Exception {
+        ToolCatalog.configure(ToolCatalog.Profile.CORE, true);
+        String plan = write("profile.json", "{\"steps\":[{\"tool\":\"fx_robot_click\",\"args\":{\"x\":1,\"y\":1}}]}");
+        Map<String, Object> result = Recorder.replay(Map.of("file", plan, "port", 1, "delayMs", 0));
+        assertEquals(true, result.get("isError"));
+        assertTrue(Results.textOf(result).contains("not enabled"), Results.textOf(result));
+        assertTrue(Results.textOf(result).contains("FXPILOT_TOOLS"), Results.textOf(result));
+    }
+
+    @Test
+    void mcpRejectsNonBooleanBooleanArguments() throws Exception {
+        ToolCatalog.configure(ToolCatalog.Profile.ALL, true);
+        Map<String, Object> result = ToolCatalog.invoke("fx_set_text",
+                Map.of("selector", "pin", "text", "secret", "sensitive", "true"), "http://127.0.0.1:1");
+        assertEquals(true, result.get("isError"));
+        assertTrue(Results.textOf(result).contains("INVALID_VALUE"), Results.textOf(result));
     }
 
     // ---- retry

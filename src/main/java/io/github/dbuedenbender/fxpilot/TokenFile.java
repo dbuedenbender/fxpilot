@@ -18,11 +18,14 @@ package io.github.dbuedenbender.fxpilot;
 import io.github.dbuedenbender.fxpilot.internal.TokenFiles;
 
 import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.AclEntry;
 import java.nio.file.attribute.AclEntryPermission;
 import java.nio.file.attribute.AclEntryType;
@@ -51,8 +54,36 @@ final class TokenFile {
     static final String AUTO = "auto";
 
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final Object LOCK_GUARD = new Object();
 
     private TokenFile() {
+    }
+
+    private interface LockedOperation<T> {
+        T run() throws IOException;
+    }
+
+    /**
+     * Serializes token writes and ownership-checked deletes across threads and processes on the same token
+     * directory, so an old shutdown hook cannot delete a token file that a newer instance just wrote.
+     */
+    private static <T> T withLock(Path file, LockedOperation<T> operation) throws IOException {
+        Path parent = file.getParent();
+        if (parent == null) {
+            return operation.run();
+        }
+        Path lockFile = parent.resolve("." + file.getFileName() + ".lock");
+        synchronized (LOCK_GUARD) {
+            try (FileChannel channel = FileChannel.open(lockFile,
+                    StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
+                FileLock lock = channel.lock();
+                try {
+                    return operation.run();
+                } finally {
+                    lock.release();
+                }
+            }
+        }
     }
 
     static String generate() {
@@ -68,23 +99,25 @@ final class TokenFile {
     static Path write(int port, String token) throws IOException {
         Path file = path(port);
         Files.createDirectories(file.getParent());
-        Path temp = Files.createTempFile(file.getParent(), ".token-", ".tmp");
-        try {
-            if (file.getFileSystem().supportedFileAttributeViews().contains("posix")) {
-                Files.setPosixFilePermissions(temp, PosixFilePermissions.fromString("rw-------"));
-            } else {
-                restrictAcl(temp);
-            }
-            Files.write(temp, token.getBytes(StandardCharsets.UTF_8));
+        return withLock(file, () -> {
+            Path temp = Files.createTempFile(file.getParent(), ".token-", ".tmp");
             try {
-                Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+                if (file.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+                    Files.setPosixFilePermissions(temp, PosixFilePermissions.fromString("rw-------"));
+                } else {
+                    restrictAcl(temp);
+                }
+                Files.write(temp, token.getBytes(StandardCharsets.UTF_8));
+                try {
+                    Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException e) {
+                    Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+                }
+            } finally {
+                Files.deleteIfExists(temp);
             }
-        } finally {
-            Files.deleteIfExists(temp);
-        }
-        return file;
+            return file;
+        });
     }
 
     /**
@@ -120,14 +153,21 @@ final class TokenFile {
             return;
         }
         Path file = path(port);
+        Path parent = file.getParent();
+        if (parent == null || !Files.isDirectory(parent)) {
+            return;
+        }
         try {
-            if (!Files.isRegularFile(file)) {
-                return;
-            }
-            String stored = new String(Files.readAllBytes(file), StandardCharsets.UTF_8).trim();
-            if (MessageDigest.isEqual(stored.getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8))) {
-                Files.deleteIfExists(file);
-            }
+            withLock(file, () -> {
+                if (!Files.isRegularFile(file)) {
+                    return null;
+                }
+                String stored = new String(Files.readAllBytes(file), StandardCharsets.UTF_8).trim();
+                if (MessageDigest.isEqual(stored.getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8))) {
+                    Files.deleteIfExists(file);
+                }
+                return null;
+            });
         } catch (IOException e) {
             System.err.println("[fxpilot] could not delete token file: " + e);
         }

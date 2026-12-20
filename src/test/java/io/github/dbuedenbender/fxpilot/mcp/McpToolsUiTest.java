@@ -59,7 +59,10 @@ class McpToolsUiTest {
     }
 
     @AfterEach
-    void stop() {
+    void stop() throws Exception {
+        if (Recorder.isRecording()) {
+            Recorder.stopRecording(Map.of());
+        }
         FxPilotServer.stop();
         System.clearProperty("fxpilot.tokenDir");
         ToolCatalog.configure(ToolCatalog.Profile.STANDARD, true);
@@ -260,6 +263,7 @@ class McpToolsUiTest {
             Map<String, Object> r = call("fx_record_stop", "file", link.resolve("plan.json").toString());
             assertEquals(true, r.get("isError"), Results.textOf(r));
             assertFalse(Files.exists(work.resolve("plan.json")));
+            ok("fx_record_stop");
         } finally {
             Files.deleteIfExists(link);
         }
@@ -286,8 +290,8 @@ class McpToolsUiTest {
         Map<String, Object> diff = call("fx_screenshot_diff", "selector", "okButton",
                 "baseline", work.resolve("b.png").toString());
         assertEquals(true, diff.get("isError"));
-        ok("fx_record_start");
         Path inside = Path.of("target", "mcp-test", "plan.json");
+        // The failed stop kept the recording; retrying with an allowed path writes the captured click.
         ok("fx_record_stop", "file", inside.toString());
         assertTrue(Files.exists(inside));
     }

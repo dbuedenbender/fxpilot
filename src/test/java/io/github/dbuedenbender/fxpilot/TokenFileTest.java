@@ -60,7 +60,8 @@ class TokenFileTest {
         TokenFile.write(4711, "second");
         assertEquals("second", Files.readString(file, StandardCharsets.UTF_8));
         try (var files = Files.list(file.getParent())) {
-            assertEquals(1, files.count());
+            assertEquals(0, files.filter(p -> p.getFileName().toString().endsWith(".tmp")).count(),
+                    "temporary token files must be removed");
         }
     }
 

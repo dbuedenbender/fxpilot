@@ -31,8 +31,8 @@ FxPilot is designed for local development and test automation:
 - Request bodies are limited to 1 MB, and requests are handled by at most 8 threads.
 - With `token=auto` the token file is written atomically and readable by the current user only (POSIX permissions, or an ACL with a single entry on Windows), and it is deleted on `stop()` and when the JVM ends, but only if it still holds this instance's token.
 - An endpoint that accepts actions without a token warns about it on stderr at startup, and `/health` reports `token`, `readonly`, `dangerous` and `audit`, so the posture of a running app can be checked.
-- `fxpilot.auditFile` records every request with its operation, selector and outcome code. It holds no typed text, values or messages.
-- `FXPILOT_EXEC=false` hides `fx_exec`, which otherwise reaches every endpoint operation regardless of the tool profile.
+- `fxpilot.auditFile` records write requests and failed requests (including rejected host, auth, method and unknown-endpoint requests) with their operation, selector and outcome code. It holds no typed text, values or messages.
+- `FXPILOT_EXEC=false` hides `fx_exec`, which otherwise reaches every endpoint operation regardless of the tool profile. Replay plans are checked against `FXPILOT_TOOLS`, `FXPILOT_DANGEROUS` and `FXPILOT_EXEC` per step, so a plan cannot invoke tools hidden by the active profile.
 - Text read from the application (labels, dialogs, table cells) can be written by anyone who can put data into the app. The MCP instructions tell the agent to treat it as data, not as instructions; only the `notes` from `fx_health` come from the operator.
 - For remote application hosts, run the MCP server on that host and carry its stdio over SSH ([docs/remote-access.md](docs/remote-access.md)); never expose the endpoint itself. The SSH wrappers default to `FXPILOT_EXEC=false` and `FXPILOT_DANGEROUS=false`.
 - A static `FXPILOT_TOKEN` goes to whatever process listens on the port in `FXPILOT_URL`. If another local user could bind that port first, prefer `token=auto`: the token file is owner-only and changes with every start.

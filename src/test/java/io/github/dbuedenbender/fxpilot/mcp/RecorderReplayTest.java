@@ -123,6 +123,7 @@ class RecorderReplayTest {
         assertTrue(Results.textOf(result).contains("passed=0, failed=1"), Results.textOf(result));
         assertTrue(Files.exists(report));
         String xml = Files.readString(report, StandardCharsets.UTF_8);
+        assertTrue(xml.contains("tests=\"1\""), "the report counts executed steps only: " + xml);
         assertTrue(xml.contains("<failure "), xml);
         assertTrue(xml.contains("fx_unknown"), xml);
     }

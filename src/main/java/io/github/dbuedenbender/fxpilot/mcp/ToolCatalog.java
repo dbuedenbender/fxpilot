@@ -191,6 +191,10 @@ final class ToolCatalog {
         if (e == null) {
             throw new RpcError(-32602, "Unknown tool: " + name);
         }
+        String invalid = invalidBooleanArgument(e, a);
+        if (invalid != null) {
+            return Results.toolError(invalid);
+        }
         try {
             return e.handler.call(a, base);
         } catch (ToolError ex) {
@@ -205,5 +209,27 @@ final class ToolCatalog {
         } catch (IOException ex) {
             return Results.toolError("I/O error talking to " + base + ": " + ex);
         }
+    }
+
+    /** Strict booleans at the MCP boundary: a string/number where the schema says boolean is rejected. */
+    private static String invalidBooleanArgument(Entry e, Map<String, Object> a) {
+        Object schema = e.definition.get("inputSchema");
+        Object properties = schema instanceof Map ? ((Map<?, ?>) schema).get("properties") : null;
+        if (!(properties instanceof Map)) {
+            return null;
+        }
+        for (Map.Entry<?, ?> property : ((Map<?, ?>) properties).entrySet()) {
+            String key = String.valueOf(property.getKey());
+            Object value = a.get(key);
+            if (value == null) {
+                continue;
+            }
+            Object definition = property.getValue();
+            if (definition instanceof Map && "boolean".equals(((Map<?, ?>) definition).get("type"))
+                    && !(value instanceof Boolean)) {
+                return "INVALID_VALUE: parameter '" + key + "' must be true or false, not '" + value + "'";
+            }
+        }
+        return null;
     }
 }

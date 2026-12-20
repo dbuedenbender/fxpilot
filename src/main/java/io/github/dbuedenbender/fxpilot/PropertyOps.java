@@ -117,6 +117,8 @@ final class PropertyOps {
                 try {
                     method.invoke(node, convert(value, method.getParameterTypes()[0]));
                     return;
+                } catch (FxPilotException e) {
+                    throw e;
                 } catch (ReflectiveOperationException | RuntimeException e) {
                     throw new FxPilotException(400, Codes.INVALID_VALUE, "Cannot set property '" + name + "': " + e);
                 }
@@ -130,7 +132,7 @@ final class PropertyOps {
             return value;
         }
         if (type == boolean.class || type == Boolean.class) {
-            return Boolean.parseBoolean(value);
+            return Params.boolValue("value", value);
         }
         if (type == int.class || type == Integer.class) {
             return Integer.parseInt(value);

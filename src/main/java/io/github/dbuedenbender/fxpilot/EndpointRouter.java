@@ -54,13 +54,7 @@ final class EndpointRouter {
             }
             String method = ex.getRequestMethod();
             if (!"GET".equalsIgnoreCase(method) && !"POST".equalsIgnoreCase(method)) {
-                sendJson(ex, 405, error(Codes.METHOD_NOT_ALLOWED, "only GET and POST are supported", null));
-                return;
-            }
-            if (server.readOnly && isPost(ex)) {
-                server.failed(path, Codes.READ_ONLY);
-                sendJson(ex, 403, error(Codes.READ_ONLY, "Endpoint is read-only (fxpilot.readonly=true)", null));
-                return;
+                throw new FxPilotException(405, Codes.METHOD_NOT_ALLOWED, "only GET and POST are supported");
             }
             Map<String, String> p = params(ex);
             if (isPost(ex)) {
@@ -149,8 +143,20 @@ final class EndpointRouter {
                 case "/expand":
                     requirePost(ex);
                     boolean expanded = Params.bool(p, "expanded", true);
-                    sendJson(ex, 200, Settle.apply(p, () -> FxThread.interact(() -> Actions.setExpanded(
-                            Selectors.find(p.get("selector"), p.get("within"), p.get("nth")), p.get("value"), p.get("index"), expanded))));
+                    boolean expandVisible = Params.bool(p, "requireVisible");
+                    boolean expandEnabled = Params.bool(p, "requireEnabled");
+                    sendJson(ex, 200, Settle.apply(p, () -> FxThread.interact(() -> {
+                        Node expandNode = Selectors.find(p.get("selector"), p.get("within"), p.get("nth"));
+                        if (expandVisible && !Selectors.isBranchVisible(expandNode)) {
+                            throw new FxPilotException(409, Codes.NODE_HIDDEN,
+                                    "Node '" + p.get("selector") + "' is hidden");
+                        }
+                        if (expandEnabled && expandNode.isDisabled()) {
+                            throw new FxPilotException(409, Codes.NODE_DISABLED,
+                                    "Node '" + p.get("selector") + "' is disabled");
+                        }
+                        return Actions.setExpanded(expandNode, p.get("value"), p.get("index"), expanded);
+                    })));
                     break;
                 case "/check":
                     requirePost(ex);
@@ -160,7 +166,7 @@ final class EndpointRouter {
                 case "/scroll":
                     requirePost(ex);
                     double amount = Params.doubleVal(p, "amount", 1);
-                    sendJson(ex, 200, action(p, n -> Actions.scroll(n, amount)));
+                    sendJson(ex, 200, settled(p, n -> Actions.scroll(n, amount)));
                     break;
                 case "/menu":
                     requirePost(ex);
@@ -210,7 +216,7 @@ final class EndpointRouter {
                     }
                     break;
                 default:
-                    sendJson(ex, 404, error(Codes.UNKNOWN_ENDPOINT, "unknown endpoint " + path, null));
+                    throw new FxPilotException(404, Codes.UNKNOWN_ENDPOINT, "unknown endpoint " + path);
             }
         } catch (FxPilotException e) {
             server.failed(path, e.code);
@@ -231,9 +237,12 @@ final class EndpointRouter {
         return "POST".equalsIgnoreCase(ex.getRequestMethod());
     }
 
-    private static void requirePost(HttpExchange ex) {
+    private void requirePost(HttpExchange ex) {
         if (!isPost(ex)) {
             throw new FxPilotException(405, Codes.METHOD_NOT_ALLOWED, "use POST");
+        }
+        if (server.readOnly) {
+            throw new FxPilotException(403, Codes.READ_ONLY, "Endpoint is read-only (fxpilot.readonly=true)");
         }
     }
 

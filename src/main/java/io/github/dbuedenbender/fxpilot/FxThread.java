@@ -115,7 +115,10 @@ final class FxThread {
      */
     static Map<String, Object> action(String selector, String within, String nth,
             boolean requireVisible, boolean requireEnabled, Consumer<Node> action) {
-        return interact(() -> {
+        // Captured before the action starts, so a pending answer still carries the target metadata
+        // (in particular "redacted" for PasswordFields) and a recording never stores a password in clear.
+        AtomicReference<Map<String, Object>> target = new AtomicReference<>();
+        Map<String, Object> result = interact(() -> {
             List<Node> all = Selectors.findAll(selector, within);
             boolean disambiguated = nth != null && !nth.isBlank();
             String index = disambiguated ? nth : Selectors.inlineIdIndex(selector);
@@ -142,17 +145,33 @@ final class FxThread {
                         + ". Use a more specific selector, nth=<index>, or call fx_find to list them.", details);
             }
             DenyList.checkDenied(selector, node);
+            if (node instanceof javafx.scene.control.PasswordField) {
+                Map<String, Object> meta = new LinkedHashMap<>();
+                meta.put("ref", Selectors.nodePath(node));
+                if (node.getId() != null) {
+                    meta.put("id", node.getId());
+                }
+                meta.put("redacted", true);
+                target.set(meta);
+            }
             action.accept(node);
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("status", "done");
-            result.put("node", NodeInfo.info(node));
+            Map<String, Object> actionResult = new LinkedHashMap<>();
+            actionResult.put("status", "done");
+            actionResult.put("node", NodeInfo.info(node));
             if (all.size() > 1 && !disambiguated) {
-                result.put("matches", all.size());
-                result.put("warning", "Selector matched " + all.size() + " nodes, used the first one. "
+                actionResult.put("matches", all.size());
+                actionResult.put("warning", "Selector matched " + all.size() + " nodes, used the first one. "
                         + "Add #id, a CSS class, text= or nth=<index> to be specific, or call fx_find.");
             }
-            return result;
+            return actionResult;
         });
+        Map<String, Object> meta = target.get();
+        if (meta != null && "pending".equals(result.get("status")) && !result.containsKey("node")) {
+            Map<String, Object> copy = new LinkedHashMap<>(result);
+            copy.put("node", meta);
+            return copy;
+        }
+        return result;
     }
 
     /** Menu entries are model objects, so they bypass {@link #action} and are fired directly. */

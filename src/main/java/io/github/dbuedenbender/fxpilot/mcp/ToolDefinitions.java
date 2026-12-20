@@ -64,8 +64,9 @@ final class ToolDefinitions {
         tree.put("window", prop("string", "Window index or title:<text> (default: focused window)"));
         tree.put("full", prop("boolean", "Include skin internals of controls"));
         tree.put("maxDepth", prop("integer", "Maximum depth (default 50)"));
+        tree.put("limit", prop("integer", "Maximum nodes to return (default 2000, max 20000)"));
         t.add(tool("fx_get_tree", Profile.STANDARD, Kind.READ, NOT_RECORDED,
-                (a, base) -> Results.text(EndpointClient.get("/tree", ToolHandlers.withSelector(a, "window", "full", "maxDepth"), base)),
+                (a, base) -> Results.text(EndpointClient.get("/tree", ToolHandlers.withSelector(a, "window", "full", "maxDepth", "limit"), base)),
                 "Get the scene graph of a window as JSON: type, id (fx:id), text, value, items, selected, bounds. "
                 + "TableView/TreeView nodes also include columns and rows. Controls are not expanded into their skin internals "
                 + "unless full=true.", tree));
@@ -250,11 +251,13 @@ final class ToolDefinitions {
         wait.put("progress", prop("number", "Require this progress value"));
         wait.put("tooltip", prop("string", "Require this tooltip text"));
         wait.put("accessibleText", prop("string", "Require this accessible text"));
+        wait.put("property", prop("string", "JavaFX property name to read"));
+        wait.put("propertyValue", prop("string", "Expected property value"));
         t.add(tool("fx_wait_for", Profile.CORE, Kind.READ, RECORDED,
                 (a, base) -> ToolHandlers.waitFor(a, base),
                 "Wait until a node matches the selector and the supplied state checks, polling every 200 ms. "
                 + "Checks include text, value, count, visible, enabled, focused, selected, checked, "
-                + "selectedIndex(es), rowCount, progress, tooltip and accessibleText; exists=false waits until the "
+                + "selectedIndex(es), rowCount, progress, tooltip, accessibleText and property/propertyValue; exists=false waits until the "
                 + "node disappears. timeoutMs defaults to 5000 and is capped at 120000. Returns PASS with the "
                 + "elapsed time or a timeout error with the last unmet conditions. Use this after an action that "
                 + "changes the UI; for fixed settling use fx_idle, and for repeating a failed call use fx_retry.",
@@ -363,6 +366,8 @@ final class ToolDefinitions {
                 + "select. A node that cannot scroll this way fails with UNSUPPORTED_NODE.",
                 props("selector", "string", "Scrollable control", "index", "integer", "Row/index",
                         "row", "integer", "Alias for index", "target", "string", "Target node inside a ScrollPane",
+                        "targetWithin", "string", "Limit the target search to this subtree",
+                        "targetNth", "string", "Target match index or 'last'",
                         "vvalue", "number", "ScrollPane vertical value 0..1", "hvalue", "number",
                         "ScrollPane horizontal value 0..1", "value", "number", "ScrollBar value"), "selector"));
         t.add(tool("fx_drag", Profile.ALL, Kind.WRITE, RECORDED,
@@ -431,6 +436,7 @@ final class ToolDefinitions {
                 "column", "string", "Column text or index", "value", "string", "Value",
                 "clicks", "integer", "click: 1 (default) to select, 2 to start the cell editor, up to 3",
                 "button", "string", "click: PRIMARY (default), SECONDARY or MIDDLE",
+                "modifiers", "string", "click: CTRL, SHIFT, ALT, META (comma separated)",
                 "buttonIndex", "integer", "lookup: index of the button in the cell editor (default 0)",
                 "order", "string", "ASCENDING or DESCENDING",
                 "where", "string", "rows: report the indices of rows matching Column=Value[;Column=Value] as 'matches'",

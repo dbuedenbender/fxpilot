@@ -46,6 +46,9 @@ final class ToolHandlers {
         }
         Map<String, Object> args = a.get("args") instanceof Map
                 ? new LinkedHashMap<>(Results.asMap(a.get("args"))) : new LinkedHashMap<>();
+        if (a.get("port") != null && args.get("port") == null) {
+            args.put("port", a.get("port"));
+        }
         int attempts = a.get("attempts") instanceof Number ? ((Number) a.get("attempts")).intValue() : 3;
         attempts = Math.max(1, Math.min(20, attempts));
         long delay = a.get("delayMs") instanceof Number ? ((Number) a.get("delayMs")).longValue() : 300;
@@ -115,6 +118,12 @@ final class ToolHandlers {
 
     static Map<String, Object> clipboard(Map<String, Object> a, String base) throws Exception {
         String action = Results.str(a.get("action"));
+        if (action == null) {
+            throw new RpcError(-32602, "action is required");
+        }
+        if (!"set".equalsIgnoreCase(action) && !"get".equalsIgnoreCase(action)) {
+            throw new RpcError(-32602, "Unknown clipboard action: " + action);
+        }
         return exec("set".equalsIgnoreCase(action) ? "clipboardSet" : "clipboardGet", a, base);
     }
 
@@ -158,6 +167,9 @@ final class ToolHandlers {
         if (action == null) {
             throw new RpcError(-32602, "action is required");
         }
+        if (!"set".equalsIgnoreCase(action) && !"get".equalsIgnoreCase(action)) {
+            throw new RpcError(-32602, "Unknown property action: " + action);
+        }
         return exec("set".equalsIgnoreCase(action) ? "propertySet" : "propertyGet", a, base);
     }
 
@@ -180,13 +192,21 @@ final class ToolHandlers {
         if (action == null) {
             throw new RpcError(-32602, "action is required");
         }
-        return exec("status".equalsIgnoreCase(action) ? "mediaStatus" : "media", a, base);
+        String key = action.toLowerCase(java.util.Locale.ROOT);
+        if (!key.equals("status") && !key.equals("play") && !key.equals("pause") && !key.equals("stop")
+                && !key.equals("seek") && !key.equals("volume") && !key.equals("mute") && !key.equals("rate")) {
+            throw new RpcError(-32602, "Unknown media action: " + action);
+        }
+        return exec("status".equals(key) ? "mediaStatus" : "media", a, base);
     }
 
     static Map<String, Object> canvas(Map<String, Object> a, String base) throws Exception {
         String action = Results.str(a.get("action"));
         if (action == null) {
             throw new RpcError(-32602, "action is required");
+        }
+        if (!"click".equalsIgnoreCase(action) && !"pixel".equalsIgnoreCase(action)) {
+            throw new RpcError(-32602, "Unknown canvas action: " + action);
         }
         return exec("click".equalsIgnoreCase(action) ? "canvasClick" : "canvasPixel", a, base);
     }
@@ -215,12 +235,22 @@ final class ToolHandlers {
         if (Boolean.TRUE.equals(first.get("isError")) || a.get("item") == null) {
             return first;
         }
-        Thread.sleep(150);
         Map<String, Object> args = new LinkedHashMap<>(a);
         args.remove("selector");
         args.remove("within");
         args.remove("nth");
-        return exec("contextMenuItem", args, base);
+        long end = System.currentTimeMillis() + 2000;
+        while (true) {
+            try {
+                return exec("contextMenuItem", args, base);
+            } catch (HttpFailure failure) {
+                long remaining = end - System.currentTimeMillis();
+                if (!"MENU_NOT_FOUND".equals(failure.code) || remaining <= 0) {
+                    throw failure;
+                }
+                Thread.sleep(Math.min(50, remaining));
+            }
+        }
     }
 
     /** Requests are handled one at a time, so a wait must not block the server (and ping) for long. */
@@ -260,11 +290,11 @@ final class ToolHandlers {
     }
 
     /**
-     * selector/within/nth/settleMs plus the named extra arguments, skipping absent ones. Reads ignore
-     * settleMs; actions use it to report dialogs that open after they answered.
+     * selector/within/nth/settleMs/requireVisible/requireEnabled plus the named extra arguments, skipping
+     * absent ones. Reads ignore settleMs; actions use it to report dialogs that open after they answered.
      */
     static Map<String, Object> withSelector(Map<String, Object> a, String... extra) {
-        Map<String, Object> m = pick(a, "selector", "within", "nth", "settleMs");
+        Map<String, Object> m = pick(a, "selector", "within", "nth", "settleMs", "requireVisible", "requireEnabled");
         for (String k : extra) {
             if (a.get(k) != null) {
                 m.put(k, a.get(k));
