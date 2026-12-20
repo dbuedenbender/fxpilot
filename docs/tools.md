@@ -19,14 +19,16 @@
 | `fx_set_value`            | Sets a Slider, Spinner, DatePicker (`2026-11-18`) or ColorPicker (`#ff0000`)        |
 | `fx_scroll`               | Scrolls a ScrollPane, ListView, TableView or TreeView; each step moves 10 % of the scroll range |
 | `fx_set_checked`          | Sets a CheckBox or toggle                                                          |
-| `fx_click_menu`           | Fires a menu entry by menu and item text, without opening the popup                 |
+| `fx_click_menu`           | Fires a MenuBar or MenuButton entry by menu/item or path, without opening the popup |
 | `fx_screenshot`           | PNG of a window or node                                                            |
 | `fx_wait_for`             | Waits until a node matches text/value/count/visible/enabled checks                  |
 | `fx_assert`               | Checks node state (text, value, visible, enabled, checked, existence, count)        |
 | `fx_batch`                | Runs several tool calls in one request                                             |
 | `fx_screenshot_diff`      | Pixel diff against a baseline PNG (visual regression, with tolerance)              |
-| `fx_record_start`         | Starts recording a replayable plan                                                 |
-| `fx_record_stop`          | Returns or writes the JSON plan                                                    |
+| `fx_record_start`         | Starts recording a replayable plan (`source="agent"` default or `source="user"` for manual interactions) |
+| `fx_record_stop`          | Returns or writes the JSON plan (agent or user-interaction recording)              |
+| `fx_record_pause` / `fx_record_resume` | Pauses/resumes the active recording (pending text is flushed on pause) |
+| `fx_record_discard`       | Discards the active recording and reports how many steps were dropped              |
 | `fx_replay`               | Replays a plan against the app, reports passed/failed steps                        |
 | `fx_robot_click`          | Real mouse click at coordinates, only needed for WebView or Canvas                 |
 | `fx_robot_drag`           | Real mouse drag between two coordinates (drag and drop, canvas)                    |
@@ -35,12 +37,12 @@ Selectors: fx:id (`textField`), CSS (`#button`, `.check-box`, `ComboBox`), `id=c
 
 ### Tool profiles
 
-Every tool definition is sent with each request, and the `all` profile's 57 tools cost context and make the choice harder for the model. `FXPILOT_TOOLS` limits what `tools/list` offers; the default is `standard`, which covers reading, driving, waiting, asserting, screenshots and record/replay:
+Every tool definition is sent with each request, and the `all` profile's 60 tools cost context and make the choice harder for the model. `FXPILOT_TOOLS` limits what `tools/list` offers; the default is `standard`, which covers reading, driving, waiting, asserting, screenshots and record/replay:
 
 | Profile | Tools |
 |---|---|
 | `core` | `fx_health`, `fx_list_windows`, `fx_get_view`, `fx_get_node`, `fx_find`, `fx_click`, `fx_set_text`, `fx_type`, `fx_press_key`, `fx_select`, `fx_set_value`, `fx_set_checked`, `fx_wait_for`, `fx_assert`, `fx_screenshot`, `fx_batch`, `fx_exec` |
-| `standard` (default) | `core` plus `fx_get_tree`, `fx_hover`, `fx_set_expanded`, `fx_scroll`, `fx_scroll_to`, `fx_click_menu`, `fx_menu`, `fx_context_menu`, `fx_hotkey`, `fx_focus`, `fx_popup`, `fx_text`, `fx_selection`, `fx_table`, `fx_tree`, `fx_tab`, `fx_window`, `fx_wait_for_window`, `fx_screenshot_diff`, `fx_record_start`, `fx_record_stop`, `fx_replay`, `fx_retry`, `fx_idle` |
+| `standard` (default) | `core` plus `fx_get_tree`, `fx_hover`, `fx_set_expanded`, `fx_scroll`, `fx_scroll_to`, `fx_click_menu`, `fx_menu`, `fx_context_menu`, `fx_hotkey`, `fx_focus`, `fx_popup`, `fx_text`, `fx_selection`, `fx_table`, `fx_tree`, `fx_tab`, `fx_window`, `fx_wait_for_window`, `fx_screenshot_diff`, `fx_record_start`, `fx_record_stop`, `fx_record_pause`, `fx_record_resume`, `fx_record_discard`, `fx_replay`, `fx_retry`, `fx_idle` |
 | `all` | every tool: the robot, clipboard, canvas, WebView, chart, media, image and property tools on top of `standard` |
 
 Set `FXPILOT_TOOLS=all` when a session needs those extended tools. Call `fx_health` first either way: it reports the app, and a tool that the profile hides is rejected with a hint that names the setting.
@@ -67,7 +69,7 @@ The extended tools are experimental in 1.x: their names and arguments may still 
 | `fx_table` | Rows (filtered, paged, as a snapshot), diff against a snapshot, cells, cell clicks (double click starts the editor), lookup editors, edit/set, sort, columns, selection and scrolling in TableView/TreeTableView |
 | `fx_tree` | Expand/collapse one item or all items in TreeView/TreeTableView |
 | `fx_tab` / `fx_accordion` / `fx_pagination` | Tabs, accordion panes and pagination |
-| `fx_menu` / `fx_context_menu` | Nested menu paths and context menus |
+| `fx_menu` / `fx_context_menu` | Nested MenuBar/MenuButton menu paths and context menus |
 | `fx_window` | Focus, close, iconify, maximize, move and resize windows |
 | `fx_property` | Read/write JavaFX bean properties or `Node.getProperties()` values |
 | `fx_web` | WebView JavaScript execution, DOM query, click and HTML |
