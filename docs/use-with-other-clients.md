@@ -109,17 +109,20 @@ it is off.
 codex mcp add fxpilot --env FXPILOT_URL=http://127.0.0.1:8765 -- java -jar C:\Users\you\AppData\Local\FxPilot\fxpilot-1.3.0.jar
 ```
 
-The command writes the server to `~/.codex/config.toml`, which the CLI and the IDE extension share. The equivalent
-TOML:
+The command writes the server to `~/.codex/config.toml`, which the CLI and the IDE extension share. This is the
+TOML `codex mcp add` generates (an inline `env = { FXPILOT_URL = "http://127.0.0.1:8765" }` is accepted as well):
 
 ```toml
 [mcp_servers.fxpilot]
 command = "java"
 args = ["-jar", 'C:\Users\you\AppData\Local\FxPilot\fxpilot-1.3.0.jar']
-env = { FXPILOT_URL = "http://127.0.0.1:8765" }
+
+[mcp_servers.fxpilot.env]
+FXPILOT_URL = "http://127.0.0.1:8765"
 ```
 
-`codex mcp list` shows the registration.
+`codex mcp list` shows the registration and `codex mcp get fxpilot` prints the effective command, arguments and
+environment.
 
 ### Gemini CLI
 
