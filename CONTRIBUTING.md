@@ -49,7 +49,7 @@ src/main/java/io/github/dbuedenbender/fxpilot/mcp/   MCP server
     ToolCatalog, ToolHandlers, Recorder, EndpointClient tool registry, handlers, record/replay, HTTP
 src/test/java/                                       unit, HTTP, headless UI and MCP tests (TestUi is the fixture)
 examples/                                            demo app, MCP configs and replay plans
-docs/                                                release and publishing documentation
+docs/                                                setup, configuration, tool, security, troubleshooting and release documentation
 ```
 
 ## Pull requests
@@ -68,6 +68,8 @@ FxPilot can control JavaFX applications. Changes to authentication, selector mat
 Report vulnerabilities privately as described in [`SECURITY.md`](SECURITY.md), not in a public issue.
 
 ## Releases
+
+Build, test and release details are in [`docs/development.md`](docs/development.md).
 
 Versioning follows the [release policy](docs/compatibility.md#release-policy): within a major version the
 public API, tool names, existing arguments and plans stay compatible, while an unsafe security default may change in

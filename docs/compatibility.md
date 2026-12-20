@@ -32,7 +32,7 @@ JavaFX 8 and older are not supported. FxPilot needs a running JavaFX toolkit; it
 
 ## Known limits
 
-The current list is in [README.md](../README.md#what-fxpilot-does-not-do). The most important ones:
+The current list is in [troubleshooting.md](troubleshooting.md#what-fxpilot-does-not-do). The most important ones:
 
 - `WebView` DOM access is limited to the optional JavaScript bridge (`fx_web`); there is no browser-automation model.
 - `Canvas` is pixel/coordinate based; there is no structured drawing model.

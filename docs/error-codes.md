@@ -1,0 +1,44 @@
+# Error codes
+
+## Error codes
+
+Every error response carries a stable `code` next to the human-readable message:
+
+```json
+{"error": "No node matches selector 'okButton'", "code": "NODE_NOT_FOUND"}
+```
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `UNAUTHORIZED` / `FORBIDDEN` | 401 / 403 | Missing token or missing `X-FxPilot-Client` |
+| `UNKNOWN_ENDPOINT` | 404 | Unknown path |
+| `METHOD_NOT_ALLOWED` | 405 | Action called with GET |
+| `BODY_TOO_LARGE` | 413 | Body above 1 MB |
+| `INVALID_SELECTOR` | 400 | Selector empty or malformed |
+| `NODE_NOT_FOUND` | 404 | No node matches the selector |
+| `NODE_AMBIGUOUS` | 409 | Selector matches several nodes (strict mode), or a row condition matches several rows |
+| `STALE_UID` | 404 | The node behind a `uid=` handle is gone or no longer showing |
+| `WINDOW_NOT_FOUND` | 404 | Window index does not exist |
+| `ITEM_NOT_FOUND` / `ROW_NOT_FOUND` / `TAB_NOT_FOUND` | 404 | Combo/list/table/tab entry missing |
+| `TREE_ITEM_NOT_FOUND` / `MENU_NOT_FOUND` | 404 | Tree item or menu missing |
+| `UNSUPPORTED_NODE` | 400 | Action not supported by this control |
+| `NOT_SCROLLABLE` | 400 | Node has no scroll bar |
+| `INVALID_KEY` / `INVALID_VALUE` / `INVALID_NUMBER` | 400 | Bad key, value or number |
+| `NODE_DISABLED` / `NO_CHILDREN` | 409 | Menu item disabled / tree item has no children |
+| `NODE_HIDDEN` | 409 | Node is not visible in the scene graph |
+| `UNSUPPORTED_ACTION` | 400 | Operation is not possible for this control |
+| `PROPERTY_NOT_FOUND` | 404 | JavaFX property does not exist |
+| `PROPERTY_NOT_ACCESSIBLE` | 403 | Property getter of a class whose package the app's module does not export to FxPilot |
+| `WINDOW_ACTION_FAILED` | 400 | Window action is not possible (not a Stage) |
+| `WEB_NOT_AVAILABLE` | 400 | Node is not a WebView / WebView is unavailable |
+| `CHART_NOT_FOUND` / `CANVAS_NOT_FOUND` | 400 | Node is not a chart/canvas |
+| `MEDIA_NOT_AVAILABLE` / `IMAGE_NOT_FOUND` | 400 | No MediaPlayer / no image |
+| `INVALID_OPERATION` | 400 | Unknown extended operation name |
+| `READ_ONLY` / `NODE_DENIED` | 403 | Read-only mode / selector denied by `fxpilot.deny` |
+| `DANGEROUS_DISABLED` | 403 | Operation disabled by `fxpilot.dangerous=false` |
+| `HOST_REJECTED` / `ORIGIN_REJECTED` | 403 | Request not addressed to `127.0.0.1:<port>`, or sent by a web page (DNS rebinding guard) |
+| `TOOLKIT_NOT_RUNNING` | 503 | JavaFX toolkit is not running yet |
+| `FX_THREAD_TIMEOUT` | 504 | FX thread busy for more than 10 s |
+| `INVALID_VALUE` | 400 | Also: a boolean parameter that is not `true` or `false` (`checked=yes` is rejected instead of read as `false`) |
+| `ACTION_FAILED` / `INTERNAL_ERROR` | 500 | Handler threw / unexpected error |
+

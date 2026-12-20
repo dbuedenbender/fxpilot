@@ -147,7 +147,7 @@ a client's custom instructions (for example `.github/copilot-instructions.md` or
 
 The default `standard` profile offers 41 tools. If a client caps the number of tools or the model picks the wrong
 ones, set `FXPILOT_TOOLS=core` (17 tools) next to `FXPILOT_URL`. `fx_exec` stays available in every profile, so no
-operation becomes unreachable. See [Tool profiles](../README.md#tool-profiles).
+operation becomes unreachable. See [Tool profiles](tools.md#tool-profiles).
 
 ## Troubleshooting
 

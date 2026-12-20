@@ -13,5 +13,5 @@ Use JDK 21 and a desktop display. From this directory:
 On Windows, run `gradlew.bat run` instead. A JavaFX window opens, and the
 FxPilot endpoint listens on `127.0.0.1:8765`. The agent uses the default
 automatic token and prints the token file's location; see
-[Security](../../README.md#security) for how FxPilot clients authenticate.
+[Security](../../docs/security.md) for how FxPilot clients authenticate.
 Close the window to stop the app and the endpoint.
