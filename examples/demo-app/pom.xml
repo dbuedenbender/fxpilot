@@ -17,6 +17,8 @@
         <maven.compiler.release>17</maven.compiler.release>
         <javafx.version>21.0.13.1</javafx.version>
         <fxpilot.version>1.2.0</fxpilot.version>
+        <!-- JVM options for the app, filled by the jdk-javafx-warnings profile on newer JDKs. -->
+        <javafx.jvm.args></javafx.jvm.args>
     </properties>
 
     <dependencies>
@@ -49,6 +51,7 @@
                 <configuration>
                     <mainClass>io.github.dbuedenbender.fxpilot.demo.DemoApp</mainClass>
                     <options>
+                        <option>${javafx.jvm.args}</option>
                         <option>-Dfxpilot.port=8765</option>
                     </options>
                 </configuration>
@@ -58,6 +61,7 @@
                         <id>safe</id>
                         <configuration>
                             <options>
+                                <option>${javafx.jvm.args}</option>
                                 <option>-Dfxpilot.port=8765</option>
                                 <option>-Dfxpilot.token=auto</option>
                                 <option>-Dfxpilot.deny=#deleteAllButton,#resetButton,.danger</option>
@@ -70,6 +74,7 @@
                         <id>readonly</id>
                         <configuration>
                             <options>
+                                <option>${javafx.jvm.args}</option>
                                 <option>-Dfxpilot.port=8765</option>
                                 <option>-Dfxpilot.readonly=true</option>
                             </options>
@@ -79,4 +84,16 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- JDK 23+ warns when JavaFX 21 loads native libraries and when Marlin uses sun.misc.Unsafe
+             for its off-heap buffer. Acknowledge both in the app JVM; JDK 17-22 do not need the flags. -->
+        <profile>
+            <id>jdk-javafx-warnings</id>
+            <activation><jdk>[23,)</jdk></activation>
+            <properties>
+                <javafx.jvm.args>--enable-native-access=javafx.graphics --sun-misc-unsafe-memory-access=allow</javafx.jvm.args>
+            </properties>
+        </profile>
+    </profiles>
 </project>

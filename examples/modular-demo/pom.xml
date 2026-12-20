@@ -17,6 +17,8 @@
         <maven.compiler.release>17</maven.compiler.release>
         <javafx.version>21.0.6</javafx.version>
         <fxpilot.version>1.2.0</fxpilot.version>
+        <!-- JVM options for the app, filled by the jdk-javafx-warnings profile on newer JDKs. -->
+        <javafx.jvm.args></javafx.jvm.args>
     </properties>
 
     <dependencies>
@@ -50,10 +52,23 @@
                     <!-- module/class: javafx:run starts the app on the module path -->
                     <mainClass>io.github.dbuedenbender.fxpilot.modulardemo/io.github.dbuedenbender.fxpilot.modulardemo.ModularDemoApp</mainClass>
                     <options>
+                        <option>${javafx.jvm.args}</option>
                         <option>-Dfxpilot.port=8765</option>
                     </options>
                 </configuration>
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- JDK 23+ warns when JavaFX 21 loads native libraries and when Marlin uses sun.misc.Unsafe
+             for its off-heap buffer. Acknowledge both in the app JVM; JDK 17-22 do not need the flags. -->
+        <profile>
+            <id>jdk-javafx-warnings</id>
+            <activation><jdk>[23,)</jdk></activation>
+            <properties>
+                <javafx.jvm.args>--enable-native-access=javafx.graphics --sun-misc-unsafe-memory-access=allow</javafx.jvm.args>
+            </properties>
+        </profile>
+    </profiles>
 </project>
