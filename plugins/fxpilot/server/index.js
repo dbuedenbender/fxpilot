@@ -15,8 +15,8 @@ const https = require("node:https");
 const os = require("node:os");
 const path = require("node:path");
 
-const VERSION = "1.2.0";
-const SHA256 = "305f62b0bd9017150a7ac778d949eb850120d7920248dcc06f4c2e07f643f296";
+const VERSION = "1.3.0";
+const SHA256 = "cb74310e53525f340f7c8db1d69b7f671c0be9345ca3b3ecf477d19ad7237590";
 const FILE = "fxpilot-" + VERSION + ".jar";
 const URL = "https://repo1.maven.org/maven2/io/github/dbuedenbender/fxpilot/" + VERSION + "/" + FILE;
 const java = process.env.FXPILOT_JAVA || "java";
