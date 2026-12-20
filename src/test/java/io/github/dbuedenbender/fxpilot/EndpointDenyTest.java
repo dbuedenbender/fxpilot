@@ -17,6 +17,9 @@ package io.github.dbuedenbender.fxpilot;
 
 import javafx.geometry.Bounds;
 import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.input.KeyCombination;
+import javafx.scene.input.Mnemonic;
 import org.junit.jupiter.api.Test;
 
 import static io.github.dbuedenbender.fxpilot.EndpointHttp.*;
@@ -71,11 +74,13 @@ class EndpointDenyTest extends UiTestBase {
         // FxPilot's key events carry no text and so do not fire mnemonics today; the check holds even if they did
         boolean registered = FxThread.query(() -> {
             Node purge = Selectors.find("purge");
-            // The skin registers the mnemonic when CSS is applied; a pulse is not guaranteed before the query.
-            purge.applyCss();
-            return !purge.getScene().getMnemonics().isEmpty();
+            Scene scene = purge.getScene();
+            // JavaFX's LabeledSkinBase skips mnemonic registration on macOS, so register it explicitly
+            // to exercise the deny check on every platform.
+            scene.addMnemonic(new Mnemonic(purge, KeyCombination.keyCombination("Alt+P")));
+            return !scene.getMnemonics().isEmpty();
         });
-        assertTrue(registered, "the skin registers the mnemonic of _Purge");
+        assertTrue(registered, "the scene registers the mnemonic of _Purge");
         assertError(post("/exec", "op", "hotkey", "selector", "nameField", "keys", "ALT+P"), 403, "NODE_DENIED");
         assertError(post("/key", "selector", "nameField", "key", "P", "modifiers", "ALT"), 403, "NODE_DENIED");
         assertEquals("", status());
