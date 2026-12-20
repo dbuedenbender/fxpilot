@@ -1,6 +1,6 @@
 # Compatibility
 
-Current as of FxPilot 1.2.0 (HTTP API version 1).
+Current as of FxPilot 1.3.0 (HTTP API version 1).
 
 ## Java and JavaFX
 

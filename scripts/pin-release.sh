@@ -1,9 +1,10 @@
 #!/usr/bin/env sh
 set -eu
 
-# Points the launchers at a published version and pins its SHA-256 in fxpilot-mcp.cmd, fxpilot-mcp.sh and
-# fxpilot-jar.ps1. Run it after the deployment is published in the Central Portal: the hash comes from Maven
-# Central, and pinning before the artifact exists would make every launcher reject the new version.
+# Points the launchers at a published version and pins its SHA-256 in fxpilot-mcp.cmd, fxpilot-mcp.sh,
+# fxpilot-jar.ps1 and the Claude Code plugin launcher. Run it after the deployment is published in the Central
+# Portal: the hash comes from Maven Central, and pinning before the artifact exists would make every launcher
+# reject the new version.
 #
 # Usage: scripts/pin-release.sh <version> [sha256]
 #   <version>  published version, e.g. 1.1.1
@@ -61,6 +62,8 @@ replace fxpilot-mcp.sh '^DEFAULT_VERSION="[^"]*"' 'DEFAULT_VERSION="'"$VERSION"'
 replace fxpilot-mcp.sh '^DEFAULT_SHA256="[^"]*"' 'DEFAULT_SHA256="'"$SHA"'"'
 replace fxpilot-jar.ps1 '^\$FxPilotDefaultVersion = "[^"]*"' '$FxPilotDefaultVersion = "'"$VERSION"'"'
 replace fxpilot-jar.ps1 '^\$FxPilotDefaultSha256 = "[^"]*"' '$FxPilotDefaultSha256 = "'"$SHA"'"'
+replace ../plugins/fxpilot/server/index.js '^const VERSION = "[^"]*"' 'const VERSION = "'"$VERSION"'"'
+replace ../plugins/fxpilot/server/index.js '^const SHA256 = "[^"]*"' 'const SHA256 = "'"$SHA"'"'
 
 echo "[fxpilot] launchers now pin $VERSION ($SHA)"
-echo "[fxpilot] LauncherScriptsTest checks that the three scripts agree; commit the change."
+echo "[fxpilot] LauncherScriptsTest checks that the launcher scripts and plugin launcher agree; commit the change."

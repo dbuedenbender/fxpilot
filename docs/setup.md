@@ -32,7 +32,7 @@
 <dependency>
     <groupId>io.github.dbuedenbender</groupId>
     <artifactId>fxpilot</artifactId>
-    <version>1.2.0</version>
+    <version>1.3.0</version>
 </dependency>
 ```
 
@@ -76,7 +76,7 @@ With Gradle (Kotlin DSL, `application` or `org.openjfx.javafxplugin`), add the d
 
 ```kotlin
 dependencies {
-    implementation("io.github.dbuedenbender:fxpilot:1.2.0")
+    implementation("io.github.dbuedenbender:fxpilot:1.3.0")
 }
 
 // Usage: gradlew run -Pfxpilot=8765
@@ -101,7 +101,7 @@ In a Gradle build, the agent can come from Maven Central without touching the ap
 val fxpilotAgent by configurations.creating
 
 dependencies {
-    fxpilotAgent("io.github.dbuedenbender:fxpilot:1.2.0")
+    fxpilotAgent("io.github.dbuedenbender:fxpilot:1.3.0")
 }
 
 tasks.named<JavaExec>("run") {
@@ -116,6 +116,6 @@ See the [runnable Gradle example](../examples/gradle-app/) for a small JavaFX ap
 With [JBang](https://www.jbang.dev), `--javaagent` also takes Maven coordinates:
 
 ```bat
-jbang --javaagent=io.github.dbuedenbender:fxpilot:1.2.0=port=8765 YourApp.jar
+jbang --javaagent=io.github.dbuedenbender:fxpilot:1.3.0=port=8765 YourApp.jar
 ```
 

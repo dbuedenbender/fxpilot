@@ -20,7 +20,7 @@ jbang fxpilot-demo@dbuedenbender/fxpilot
 
 `fxpilot-demo` is an alias in [`jbang-catalog.json`](../../jbang-catalog.json) at the repository root. It runs
 [`FxPilotDemo.java`](FxPilotDemo.java), which compiles the "Order Desk" demo from [`../demo-app`](../demo-app/)
-against `io.github.dbuedenbender:fxpilot:1.2.0` and JavaFX 21, and starts it with `-Dfxpilot.port=8765`. JBang asks
+against `io.github.dbuedenbender:fxpilot:1.3.0` and JavaFX 21, and starts it with `-Dfxpilot.port=8765`. JBang asks
 once whether you trust the repository, because the sources are downloaded from GitHub.
 
 From a clone, the script runs without the catalog:
@@ -34,7 +34,7 @@ jbang examples\jbang\FxPilotDemo.java
 The jar on Maven Central is executable, so JBang can start the MCP server from its coordinates:
 
 ```bat
-jbang io.github.dbuedenbender:fxpilot:1.2.0
+jbang io.github.dbuedenbender:fxpilot:1.3.0
 ```
 
 In a client config, `jbang` is the command and the coordinates are the only argument:
@@ -44,7 +44,7 @@ In a client config, `jbang` is the command and the coordinates are the only argu
   "mcpServers": {
     "fxpilot": {
       "command": "jbang",
-      "args": ["io.github.dbuedenbender:fxpilot:1.2.0"],
+      "args": ["io.github.dbuedenbender:fxpilot:1.3.0"],
       "env": { "FXPILOT_URL": "http://127.0.0.1:8765" }
     }
   }
@@ -59,5 +59,5 @@ to it there. The catalog alias `fxpilot@dbuedenbender/fxpilot` starts the same s
 `--javaagent` takes Maven coordinates, so an app that JBang runs gets the endpoint without downloading the jar first:
 
 ```bat
-jbang --javaagent=io.github.dbuedenbender:fxpilot:1.2.0=port=8765 YourApp.jar
+jbang --javaagent=io.github.dbuedenbender:fxpilot:1.3.0=port=8765 YourApp.jar
 ```

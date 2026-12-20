@@ -19,7 +19,7 @@ application {
 val fxpilotAgent by configurations.creating
 
 dependencies {
-    fxpilotAgent("io.github.dbuedenbender:fxpilot:1.2.0")
+    fxpilotAgent("io.github.dbuedenbender:fxpilot:1.3.0")
 }
 
 tasks.named<JavaExec>("run") {

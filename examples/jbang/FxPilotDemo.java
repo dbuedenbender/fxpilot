@@ -15,7 +15,7 @@
  */
 //DESCRIPTION FxPilot demo app "Order Desk" with the FxPilot endpoint on port 8765
 //JAVA 11+
-//DEPS io.github.dbuedenbender:fxpilot:1.2.0
+//DEPS io.github.dbuedenbender:fxpilot:1.3.0
 //DEPS org.openjfx:javafx-base:21.0.6:${os.detected.jfxname}
 //DEPS org.openjfx:javafx-graphics:21.0.6:${os.detected.jfxname}
 //DEPS org.openjfx:javafx-controls:21.0.6:${os.detected.jfxname}

@@ -17,12 +17,12 @@ claude plugin install fxpilot@fxpilot
 ```
 
 The plugin contains the MCP server launcher plus a skill that explains the workflow and the setup to Claude. On
-first start it downloads the pinned `fxpilot-1.2.0.jar` from Maven Central and verifies its SHA-256. Reload plugins
+first start it downloads the pinned `fxpilot-1.3.0.jar` from Maven Central and verifies its SHA-256. Reload plugins
 if the session was already open (`/reload-plugins`), then check `/mcp`.
 
 ## Claude Desktop extension
 
-Download **`fxpilot-1.2.0.mcpb`** from the [latest release](https://github.com/dbuedenbender/fxpilot/releases/latest)
+Download **`fxpilot-1.3.0.mcpb`** from the [latest release](https://github.com/dbuedenbender/fxpilot/releases/latest)
 and open it. Claude Desktop installs the bundle and asks for the endpoint and the Java executable. The default
 `http://127.0.0.1:8765` and `java` on `PATH` work for the standard setup.
 
@@ -67,7 +67,7 @@ Or as a Maven dependency:
 <dependency>
   <groupId>io.github.dbuedenbender</groupId>
   <artifactId>fxpilot</artifactId>
-  <version>1.2.0</version>
+  <version>1.3.0</version>
 </dependency>
 ```
 

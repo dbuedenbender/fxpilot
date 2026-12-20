@@ -21,7 +21,7 @@ The MCP server is part of the jar, so `mvnw.cmd verify` compiles and tests it.
 
 `mvnw.cmd -Prelease,sbom deploy` signs the artifacts, writes a CycloneDX SBOM (`target/bom.json`) and uploads everything to the Central Portal. `autoPublish` is `false`, so review the deployment in the portal and release it there. Versioning follows the [release policy](compatibility.md#release-policy).
 
-The workflow `.github/workflows/release.yml` does the same for `v*` tags and publishes only on the tag that matches `project.version` (`v1.2.0` for `1.2.0`); a manual dispatch from a branch fails before anything is deployed. It also builds the `fxpilot-<version>.mcpb` Claude Desktop extension and attaches the jar, sources, Javadoc, SBOM, MCPB and SHA-256 checksums to a draft GitHub release, signs them with cosign and attests their build provenance. The `mcp-registry` workflow publishes `server.json` to the official MCP Registry. The build workflow runs a gitleaks secret scan over the full history. Required repository secrets:
+The workflow `.github/workflows/release.yml` does the same for `v*` tags and publishes only on the tag that matches `project.version` (`v1.3.0` for `1.3.0`); a manual dispatch from a branch fails before anything is deployed. It also builds the `fxpilot-<version>.mcpb` Claude Desktop extension and attaches the jar, sources, Javadoc, SBOM, MCPB and SHA-256 checksums to a draft GitHub release, signs them with cosign and attests their build provenance. The `mcp-registry` workflow publishes `server.json` to the official MCP Registry. The build workflow runs a gitleaks secret scan over the full history. Required repository secrets:
 
 | Secret | Purpose |
 |---|---|
@@ -33,17 +33,17 @@ The workflow `.github/workflows/release.yml` does the same for `v*` tags and pub
 If the Central secrets are missing, the tag workflow succeeds and skips the Central upload. See [maven-central.md](maven-central.md) for namespace verification, GPG setup, token creation and the publish step.
 
 ```bat
-git tag -a v1.2.0 -m "FxPilot 1.2.0"
-git push origin v1.2.0
+git tag -a v1.3.0 -m "FxPilot 1.3.0"
+git push origin v1.3.0
 ```
 
-Once you have published the deployment in the portal, point the launcher scripts at it. The script also pins its SHA-256 from Maven Central, and `LauncherScriptsTest` checks that the three scripts agree:
+Once you have published the deployment in the portal, point the launcher scripts and the Claude Code plugin launcher at it. The script also pins its SHA-256 from Maven Central, and `LauncherScriptsTest` checks that all launchers agree:
 
 ```bat
-scripts\pin-release.ps1 -Version 1.2.0
+scripts\pin-release.ps1 -Version 1.3.0
 ```
 
 ```sh
-scripts/pin-release.sh 1.2.0
+scripts/pin-release.sh 1.3.0
 ```
 

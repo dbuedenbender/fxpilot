@@ -26,7 +26,7 @@ Requirements: JDK 11 or newer, JavaFX 11 or newer. The app only needs `javafx-co
 | Surface | Install |
 |---|---|
 | **Claude Code plugin** | `claude plugin marketplace add dbuedenbender/fxpilot` then `claude plugin install fxpilot@fxpilot` |
-| **Claude Desktop** | Open `fxpilot-1.2.0.mcpb` from the [latest release](https://github.com/dbuedenbender/fxpilot/releases/latest) |
+| **Claude Desktop** | Open `fxpilot-1.3.0.mcpb` from the [latest release](https://github.com/dbuedenbender/fxpilot/releases/latest) |
 | **Manual MCP** | `claude mcp add --scope user fxpilot -e FXPILOT_URL=http://127.0.0.1:8765 -- java -jar C:\path\to\fxpilot.jar` |
 | **Other MCP clients** | VS Code (Copilot), IntelliJ (Junie, AI Assistant), Cursor, Codex, Gemini CLI: [`docs/use-with-other-clients.md`](docs/use-with-other-clients.md) |
 
@@ -49,10 +49,10 @@ jbang fxpilot-demo@dbuedenbender/fxpilot
 ```
 
 Then register the MCP server in your client with the command `jbang` and the argument
-`io.github.dbuedenbender:fxpilot:1.2.0` (environment `FXPILOT_URL=http://127.0.0.1:8765`), for example in Claude Code:
+`io.github.dbuedenbender:fxpilot:1.3.0` (environment `FXPILOT_URL=http://127.0.0.1:8765`), for example in Claude Code:
 
 ```bat
-claude mcp add --scope user fxpilot -e FXPILOT_URL=http://127.0.0.1:8765 -- jbang io.github.dbuedenbender:fxpilot:1.2.0
+claude mcp add --scope user fxpilot -e FXPILOT_URL=http://127.0.0.1:8765 -- jbang io.github.dbuedenbender:fxpilot:1.3.0
 ```
 
 JBang downloads the jar and JavaFX from Maven Central and installs a JDK if none is found. On the first start of
@@ -103,7 +103,7 @@ Or add the Maven dependency and start the endpoint from code:
 <dependency>
     <groupId>io.github.dbuedenbender</groupId>
     <artifactId>fxpilot</artifactId>
-    <version>1.2.0</version>
+    <version>1.3.0</version>
 </dependency>
 ```
 

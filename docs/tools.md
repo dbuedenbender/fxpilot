@@ -47,7 +47,7 @@ Every tool definition is sent with each request, and the `all` profile's 60 tool
 
 Set `FXPILOT_TOOLS=all` when a session needs those extended tools. Call `fx_health` first either way: it reports the app, and a tool that the profile hides is rejected with a hint that names the setting.
 
-`fx_exec` is part of every profile, so no operation becomes unreachable. A hidden tool called by name fails with a hint instead of running. Recorded plans replay regardless of the profile, but not past `FXPILOT_DANGEROUS=false`.
+`fx_exec` is part of every profile, so no operation becomes unreachable. A hidden tool called by name fails with a hint instead of running. Recorded plans are checked against the active tool profile and safety flags per step, so a plan cannot invoke tools hidden by `FXPILOT_TOOLS`, `FXPILOT_DANGEROUS` or `FXPILOT_EXEC`.
 
 Each tool carries MCP annotations: read-only tools have `readOnlyHint: true`, tools that drive the UI `destructiveHint: true` (the app may have real side effects), and all of them `openWorldHint: false`. MCP clients can use this to allow read-only tools without asking.
 
