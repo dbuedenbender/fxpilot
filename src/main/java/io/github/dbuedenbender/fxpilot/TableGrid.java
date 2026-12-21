@@ -168,12 +168,17 @@ final class TableGrid {
         }
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
     static Grid grid(Node node) {
+        return grid(node, CellTexts.BUDGET_MS);
+    }
+
+    /** {@link #grid(Node)} with a custom render budget for tests. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static Grid grid(Node node, long budgetMs) {
         if (node instanceof TableView) {
             TableView table = (TableView) node;
             List<TableColumn> leaves = TableInfo.leafColumns((List<TableColumn>) table.getColumns());
-            CellTexts texts = new CellTexts();
+            CellTexts texts = new CellTexts(budgetMs);
             return new Grid() {
                 @Override
                 public List<String> columns() {
@@ -220,7 +225,7 @@ final class TableGrid {
         if (node instanceof TreeTableView) {
             TreeTableView table = (TreeTableView) node;
             List<TreeTableColumn> leaves = TableInfo.leafColumns((List<TreeTableColumn>) table.getColumns());
-            CellTexts texts = new CellTexts();
+            CellTexts texts = new CellTexts(budgetMs);
             return new Grid() {
                 @Override
                 public List<String> columns() {
@@ -301,8 +306,12 @@ final class TableGrid {
 
         private final Map<TableColumnBase<?, ?>, Offscreen> offscreen = new IdentityHashMap<>();
         private final Set<TableColumnBase<?, ?>> failed = Collections.newSetFromMap(new IdentityHashMap<>());
-        private final long deadline = System.nanoTime() + BUDGET_MS * 1_000_000L;
+        private final long deadline;
         private int renderedCells;
+
+        CellTexts(long budgetMs) {
+            this.deadline = System.nanoTime() + budgetMs * 1_000_000L;
+        }
 
         String offscreen(TableColumnBase<?, ?> column, java.util.function.Supplier<Offscreen> factory, int row) {
             if (failed.contains(column)) {

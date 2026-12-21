@@ -35,8 +35,6 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.ComboBoxBase;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Control;
-import javafx.scene.control.Label;
-import javafx.scene.control.Labeled;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
@@ -45,7 +43,6 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.MultipleSelectionModel;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.RadioButton;
-import javafx.scene.control.SelectionMode;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TableCell;
@@ -53,7 +50,6 @@ import javafx.scene.control.TableColumnBase;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.control.Toggle;
-import javafx.scene.control.Tooltip;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeTableCell;
 import javafx.scene.control.TreeTableView;
@@ -63,11 +59,8 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.stage.PopupWindow;
-import javafx.stage.Stage;
 import javafx.stage.Window;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -86,8 +79,6 @@ import java.util.Set;
 final class HumanRecorder {
 
     private enum State { IDLE, RECORDING, PAUSED }
-
-    private static final String SENSITIVE_STYLE_CLASS = "fxpilot-sensitive";
 
     private State state = State.IDLE;
     private String recordingName;
@@ -775,10 +766,10 @@ final class HumanRecorder {
         if (edit == null) {
             String baseline = lastValues.containsKey(input) ? lastValues.get(input) : safe(oldValue);
             edit = new TextEdit(safe(baseline), value);
-            CellLocation location = cellLocationOf(input);
+            RecorderTable.CellLocation location = RecorderTable.cellLocationOf(input);
             if (location != null) {
                 edit.cell = location;
-                edit.cellRowArg = safeTableRowArg(location.table, location.row);
+                edit.cellRowArg = RecorderTable.safeRowArg(location.table, location.row);
             }
             textEdits.put(input, edit);
         } else {
@@ -835,7 +826,7 @@ final class HumanRecorder {
             if (code == KeyCode.BACK_SPACE || code == KeyCode.DELETE) {
                 return; // text editing, captured by the coalesced text edit
             }
-            if (!shortcut && isPlainCharacterKey(code, event)) {
+            if (!shortcut && RecorderKeys.isPlainCharacterKey(code, event)) {
                 return;
             }
             if (code == KeyCode.TAB && textEdits.containsKey(input)) {
@@ -861,53 +852,10 @@ final class HumanRecorder {
             recordKeyEvent(event);
             return;
         }
-        if (isPlainCharacterKey(code, event) || !isSpecialKey(code)) {
+        if (RecorderKeys.isPlainCharacterKey(code, event) || !RecorderKeys.isSpecialKey(code)) {
             return;
         }
         recordKeyEvent(event);
-    }
-
-    private static boolean isPlainCharacterKey(KeyCode code, KeyEvent event) {
-        if (code == KeyCode.SPACE) {
-            return true;
-        }
-        if (code.isLetterKey() || code.isDigitKey() || code.isKeypadKey()) {
-            return true;
-        }
-        if (isSpecialKey(code)) {
-            return false;
-        }
-        String text = event.getText();
-        return text != null && text.length() == 1 && !Character.isISOControl(text.charAt(0));
-    }
-
-    private static boolean isSpecialKey(KeyCode code) {
-        if (code.isFunctionKey() || code.isNavigationKey() || code.isMediaKey()) {
-            return true;
-        }
-        switch (code) {
-            case ENTER:
-            case ESCAPE:
-            case TAB:
-            case BACK_SPACE:
-            case DELETE:
-            case INSERT:
-            case UP:
-            case DOWN:
-            case LEFT:
-            case RIGHT:
-            case HOME:
-            case END:
-            case PAGE_UP:
-            case PAGE_DOWN:
-            case CONTEXT_MENU:
-            case PRINTSCREEN:
-            case PAUSE:
-            case HELP:
-                return true;
-            default:
-                return false;
-        }
     }
 
     private void recordKeyEvent(KeyEvent event) {
@@ -918,7 +866,7 @@ final class HumanRecorder {
         if (code == null || code == KeyCode.UNDEFINED || code.isModifierKey()) {
             return;
         }
-        if (matchesMenuAccelerator(event)) {
+        if (RecorderKeys.matchesMenuAccelerator(event)) {
             return; // the MenuItem ActionEvent handler records the semantic fx_menu/fx_context_menu step
         }
         boolean control = event.isControlDown();
@@ -952,77 +900,6 @@ final class HumanRecorder {
         }
     }
 
-    private boolean matchesMenuAccelerator(KeyEvent event) {
-        for (Window window : Selectors.windows()) {
-            if (window.getScene() != null && window.getScene().getRoot() != null
-                    && hasMatchingAccelerator(window.getScene().getRoot(), event)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean hasMatchingAccelerator(Node node, KeyEvent event) {
-        if (node instanceof MenuBar) {
-            for (Menu menu : ((MenuBar) node).getMenus()) {
-                if (itemsMatchAccelerator(menu.getItems(), event)) {
-                    return true;
-                }
-            }
-        }
-        if (node instanceof MenuButton && itemsMatchAccelerator(((MenuButton) node).getItems(), event)) {
-            return true;
-        }
-        if (node instanceof Control && ((Control) node).getContextMenu() != null
-                && itemsMatchAccelerator(((Control) node).getContextMenu().getItems(), event)) {
-            return true;
-        }
-        if (node instanceof TabPane) {
-            for (Tab tab : ((TabPane) node).getTabs()) {
-                if (tab.getContextMenu() != null && itemsMatchAccelerator(tab.getContextMenu().getItems(), event)) {
-                    return true;
-                }
-            }
-        }
-        if (node instanceof TableView && columnsMatchAccelerator(((TableView<?>) node).getColumns(), event)) {
-            return true;
-        }
-        if (node instanceof TreeTableView
-                && columnsMatchAccelerator(((TreeTableView<?>) node).getColumns(), event)) {
-            return true;
-        }
-        for (Node child : Selectors.children(node, false)) {
-            if (hasMatchingAccelerator(child, event)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean columnsMatchAccelerator(List<? extends TableColumnBase<?, ?>> columns, KeyEvent event) {
-        for (TableColumnBase<?, ?> column : columns) {
-            if (column.getContextMenu() != null && itemsMatchAccelerator(column.getContextMenu().getItems(), event)) {
-                return true;
-            }
-            if (columnsMatchAccelerator(column.getColumns(), event)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean itemsMatchAccelerator(List<MenuItem> items, KeyEvent event) {
-        for (MenuItem item : items) {
-            if (item.getAccelerator() != null && !item.isDisable() && item.getAccelerator().match(event)) {
-                return true;
-            }
-            if (item instanceof Menu && itemsMatchAccelerator(((Menu) item).getItems(), event)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private void flushAllTextEdits() {
         flushTextEditsExcept(null);
     }
@@ -1048,7 +925,7 @@ final class HumanRecorder {
             flushTableCellText(input, edit, current);
             return;
         }
-        String selector = resolveSelector(input);
+        String selector = RecorderSelector.resolve(input);
         if (selector == null) {
             skip("text", "no stable selector could be resolved", Selectors.typeName(input));
             return;
@@ -1056,7 +933,7 @@ final class HumanRecorder {
         if (denied("text", selector, input)) {
             return;
         }
-        boolean sensitive = isSensitive(input);
+        boolean sensitive = RecorderUi.isSensitive(input);
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("selector", selector);
         if (sensitive && !current.isEmpty()) {
@@ -1070,8 +947,8 @@ final class HumanRecorder {
     }
 
     private void flushTableCellText(TextInputControl input, TextEdit edit, String current) {
-        CellLocation location = edit.cell;
-        String selector = resolveSelector(location.table);
+        RecorderTable.CellLocation location = edit.cell;
+        String selector = RecorderSelector.resolve(location.table);
         if (selector == null) {
             skip("table", "no stable selector for the table of the edited cell", Selectors.typeName(location.table));
             return;
@@ -1079,7 +956,7 @@ final class HumanRecorder {
         if (denied("table", selector, location.table)) {
             return;
         }
-        Object row = edit.cellRowArg != null ? edit.cellRowArg : safeTableRowArg(location.table, location.row);
+        Object row = edit.cellRowArg != null ? edit.cellRowArg : RecorderTable.safeRowArg(location.table, location.row);
         if (row == null) {
             row = Integer.valueOf(location.row);
         }
@@ -1088,39 +965,13 @@ final class HumanRecorder {
         args.put("action", "cellSet");
         args.put("row", row);
         args.put("column", location.column);
-        if (isSensitive(input) && !current.isEmpty()) {
+        if (RecorderUi.isSensitive(input) && !current.isEmpty()) {
             args.put("value", "${" + secretVariable(input, current, input instanceof PasswordField) + "}");
             args.put("sensitive", true);
         } else {
             args.put("value", current);
         }
         emitStep("fx_table", args);
-    }
-
-    private boolean isSensitive(TextInputControl input) {
-        if (input instanceof PasswordField) {
-            return true;
-        }
-        for (Node n = input; n != null; n = n.getParent()) {
-            Object marked = n.getProperties().get("fxpilot.sensitive");
-            if (Boolean.TRUE.equals(marked) || marked instanceof String
-                    && ("true".equalsIgnoreCase(((String) marked).trim()) || "1".equals(((String) marked).trim()))) {
-                return true;
-            }
-            if (n.getStyleClass().contains(SENSITIVE_STYLE_CLASS)) {
-                return true;
-            }
-        }
-        String id = input.getId();
-        if (id != null) {
-            String lower = id.toLowerCase(java.util.Locale.ROOT);
-            if (lower.contains("password") || lower.contains("secret") || lower.contains("token")
-                    || lower.contains("passwd") || lower.contains("credential")
-                    || lower.startsWith("pin") || lower.endsWith("pin")) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private String secretVariable(TextInputControl field, String text, boolean passwordField) {
@@ -1167,7 +1018,7 @@ final class HumanRecorder {
                 handleCanvasClick((Canvas) current, event);
                 return;
             }
-            if (isWebView(current)) {
+            if (RecorderUi.isWebView(current)) {
                 handleWebViewClick(current, event);
                 return;
             }
@@ -1200,7 +1051,7 @@ final class HumanRecorder {
                     || current instanceof TabPane || current instanceof MenuBar) {
                 return;
             }
-            if (isCustomActionable(current)) {
+            if (RecorderUi.isCustomActionable(current)) {
                 recordCustomClick(current, event);
                 return;
             }
@@ -1208,54 +1059,9 @@ final class HumanRecorder {
         }
     }
 
-    private static boolean isCustomActionable(Node node) {
-        if (node.getOnMouseClicked() != null || node.getOnMousePressed() != null
-                || node.getOnMouseReleased() != null || node.getOnMouseDragged() != null) {
-            return true;
-        }
-        if (Actions.selectedProperty(node) != null) {
-            return true;
-        }
-        String className = node.getClass().getName();
-        if (!className.startsWith("javafx.") && !className.startsWith("com.sun.")) {
-            return true;
-        }
-        return hasRegisteredMouseHandler(node);
-    }
-
-    /**
-     * Best-effort detection of handlers added with addEventHandler (no public getter exists). Falls back
-     * to false if the JavaFX internals are not accessible, in which case onMouse* properties and custom
-     * node classes still count.
-     */
-    private static boolean hasRegisteredMouseHandler(Node node) {
-        try {
-            Field dispatcherField = Node.class.getDeclaredField("internalEventDispatcher");
-            dispatcherField.setAccessible(true);
-            Object dispatcher = dispatcherField.get(node);
-            if (dispatcher == null) {
-                return false;
-            }
-            Method managerGetter = dispatcher.getClass().getMethod("getEventHandlerManager");
-            Object manager = managerGetter.invoke(dispatcher);
-            Field mapField = manager.getClass().getDeclaredField("eventHandlerMap");
-            mapField.setAccessible(true);
-            Object map = mapField.get(manager);
-            if (!(map instanceof Map)) {
-                return false;
-            }
-            Map<?, ?> handlers = (Map<?, ?>) map;
-            return handlers.containsKey(MouseEvent.MOUSE_CLICKED)
-                    || handlers.containsKey(MouseEvent.MOUSE_PRESSED)
-                    || handlers.containsKey(MouseEvent.MOUSE_RELEASED);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            return false;
-        }
-    }
-
     private void recordCustomClick(Node node, MouseEvent event) {
         flushAllTextEdits();
-        String selector = resolveSelector(node);
+        String selector = RecorderSelector.resolve(node);
         if (selector == null) {
             skip("click", "no stable selector could be resolved", Selectors.typeName(node));
             return;
@@ -1269,7 +1075,7 @@ final class HumanRecorder {
         if (event.getClickCount() > 1) {
             args.put("clicks", event.getClickCount());
         }
-        String modifiers = modifiers(event.isShiftDown(), event.isControlDown(), event.isAltDown(), event.isMetaDown());
+        String modifiers = RecorderUi.modifiers(event.isShiftDown(), event.isControlDown(), event.isAltDown(), event.isMetaDown());
         if (!modifiers.isEmpty()) {
             args.put("modifiers", modifiers);
         }
@@ -1280,7 +1086,7 @@ final class HumanRecorder {
 
     private void handleCanvasClick(Canvas canvas, MouseEvent event) {
         flushAllTextEdits();
-        String selector = resolveSelector(canvas);
+        String selector = RecorderSelector.resolve(canvas);
         if (selector == null) {
             skip("click", "no stable selector could be resolved", Selectors.typeName(canvas));
             return;
@@ -1288,7 +1094,7 @@ final class HumanRecorder {
         if (denied("click", selector, canvas)) {
             return;
         }
-        Point2D local = localPoint(canvas, event);
+        Point2D local = RecorderUi.localPoint(canvas, event);
         if (local == null) {
             skip("click", "Canvas click coordinates could not be resolved", selector);
             return;
@@ -1296,18 +1102,14 @@ final class HumanRecorder {
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("selector", selector);
         args.put("action", "click");
-        args.put("x", roundCoordinate(local.getX()));
-        args.put("y", roundCoordinate(local.getY()));
+        args.put("x", RecorderUi.roundCoordinate(local.getX()));
+        args.put("y", RecorderUi.roundCoordinate(local.getY()));
         emitStep("fx_canvas", args);
-    }
-
-    private static boolean isWebView(Node node) {
-        return node != null && "javafx.scene.web.WebView".equals(node.getClass().getName());
     }
 
     private void handleWebViewClick(Node webView, MouseEvent event) {
         flushAllTextEdits();
-        String selector = resolveSelector(webView);
+        String selector = RecorderSelector.resolve(webView);
         if (selector == null) {
             skip("click", "no stable selector could be resolved", Selectors.typeName(webView));
             return;
@@ -1315,13 +1117,13 @@ final class HumanRecorder {
         if (denied("click", selector, webView)) {
             return;
         }
-        Point2D local = localPoint(webView, event);
+        Point2D local = RecorderUi.localPoint(webView, event);
         if (local == null) {
             skip("click", "WebView click coordinates could not be resolved", selector);
             return;
         }
-        double x = roundCoordinate(local.getX());
-        double y = roundCoordinate(local.getY());
+        double x = RecorderUi.roundCoordinate(local.getX());
+        double y = RecorderUi.roundCoordinate(local.getY());
         Object engine = Reflect.invokeOptional(webView, "getEngine");
         if (engine == null || engine == Reflect.NoValue.INSTANCE) {
             skip("click", "WebView engine is not available", selector);
@@ -1371,28 +1173,9 @@ final class HumanRecorder {
         warn("web", "semantic DOM selector unavailable; recorded relative viewport coordinates", selector);
     }
 
-    private static Point2D localPoint(Node node, MouseEvent event) {
-        Point2D local = node.sceneToLocal(event.getSceneX(), event.getSceneY());
-        if (local != null && Double.isFinite(local.getX()) && Double.isFinite(local.getY())
-                && node.getBoundsInLocal().contains(local)) {
-            return local;
-        }
-        Point2D direct = new Point2D(event.getX(), event.getY());
-        if (Double.isFinite(direct.getX()) && Double.isFinite(direct.getY())
-                && node.getBoundsInLocal().contains(direct)) {
-            return direct;
-        }
-        return local != null && Double.isFinite(local.getX()) && Double.isFinite(local.getY()) ? local : null;
-    }
-
-    private static double roundCoordinate(double value) {
-        double rounded = Math.round(value * 100.0) / 100.0;
-        return rounded == 0 ? 0 : rounded;
-    }
-
     private void recordButtonClick(Node node, MouseEvent event) {
         flushAllTextEdits();
-        String selector = resolveSelector(node);
+        String selector = RecorderSelector.resolve(node);
         if (selector == null) {
             skip("click", "no stable selector could be resolved", Selectors.typeName(node));
             return;
@@ -1405,28 +1188,11 @@ final class HumanRecorder {
         if (event.getClickCount() > 1) {
             args.put("clicks", event.getClickCount());
         }
-        String modifiers = modifiers(event.isShiftDown(), event.isControlDown(), event.isAltDown(), event.isMetaDown());
+        String modifiers = RecorderUi.modifiers(event.isShiftDown(), event.isControlDown(), event.isAltDown(), event.isMetaDown());
         if (!modifiers.isEmpty()) {
             args.put("modifiers", modifiers);
         }
         emitStep("fx_click", args);
-    }
-
-    private static String modifiers(boolean shift, boolean control, boolean alt, boolean meta) {
-        List<String> parts = new ArrayList<>();
-        if (control) {
-            parts.add("CTRL");
-        }
-        if (shift) {
-            parts.add("SHIFT");
-        }
-        if (alt) {
-            parts.add("ALT");
-        }
-        if (meta) {
-            parts.add("META");
-        }
-        return String.join(",", parts);
     }
 
     private void handleTableCellClick(Node cellNode, MouseEvent event) {
@@ -1434,12 +1200,12 @@ final class HumanRecorder {
             return; // a single click changes the selection, which the selection model listener records
         }
         flushAllTextEdits();
-        CellLocation location = cellLocationOf(cellNode);
+        RecorderTable.CellLocation location = RecorderTable.cellLocationOf(cellNode);
         if (location == null) {
             skip("table", "table cell has no row or column", Selectors.typeName(cellNode));
             return;
         }
-        String selector = resolveSelector(location.table);
+        String selector = RecorderSelector.resolve(location.table);
         if (selector == null) {
             skip("table", "no stable selector for the table", Selectors.typeName(location.table));
             return;
@@ -1447,7 +1213,7 @@ final class HumanRecorder {
         if (denied("table", selector, cellNode)) {
             return;
         }
-        Object row = safeTableRowArg(location.table, location.row);
+        Object row = RecorderTable.safeRowArg(location.table, location.row);
         if (row == null) {
             row = Integer.valueOf(location.row);
         }
@@ -1472,7 +1238,7 @@ final class HumanRecorder {
             }
         }
         flushAllTextEdits();
-        String selector = resolveSelector(node);
+        String selector = RecorderSelector.resolve(node);
         if (selector == null) {
             skip("toggle", "no stable selector could be resolved", Selectors.typeName(node));
             return;
@@ -1536,7 +1302,7 @@ final class HumanRecorder {
             Scene scene = source.getScene();
             if (scene != null && scene.getRoot() != null) {
                 Node hit = DenyList.nodeAt(scene.getRoot(), release.getSceneX(), release.getSceneY());
-                Node semantic = semanticDragTarget(hit);
+                Node semantic = RecorderUi.semanticDragTarget(hit);
                 if (semantic != null && semantic != source) {
                     target = semantic;
                 }
@@ -1545,14 +1311,14 @@ final class HumanRecorder {
         if (target == null) {
             target = source;
         }
-        boolean coordinate = source == target || source instanceof Canvas || isWebView(source)
-                || target instanceof Canvas || isWebView(target);
+        boolean coordinate = source == target || source instanceof Canvas || RecorderUi.isWebView(source)
+                || target instanceof Canvas || RecorderUi.isWebView(target);
         if (coordinate) {
             recordCoordinateDrag(source, target, release);
             return;
         }
-        String sourceSelector = resolveSelector(source);
-        String targetSelector = resolveSelector(target);
+        String sourceSelector = RecorderSelector.resolve(source);
+        String targetSelector = RecorderSelector.resolve(target);
         if (sourceSelector == null || targetSelector == null) {
             skip("drag", "no stable selector for the drag source or target",
                     sourceSelector == null ? Selectors.typeName(source) : Selectors.typeName(target));
@@ -1567,17 +1333,6 @@ final class HumanRecorder {
         emitStep("fx_drag", args);
     }
 
-    private static Node semanticDragTarget(Node hit) {
-        for (Node n = hit; n != null; n = n.getParent()) {
-            if (n.getOnDragDetected() != null || n.getOnMouseDragged() != null || n.getOnMouseReleased() != null
-                    || n.getOnDragOver() != null || n.getOnDragDropped() != null || n.getId() != null
-                    || n instanceof Control) {
-                return n;
-            }
-        }
-        return hit;
-    }
-
     private void recordCoordinateDrag(Node source, Node target, MouseEvent release) {
         Scene scene = source.getScene() != null ? source.getScene() : target.getScene();
         Window window = scene == null ? null : scene.getWindow();
@@ -1585,143 +1340,24 @@ final class HumanRecorder {
             skip("drag", "drag window could not be resolved", Selectors.typeName(source));
             return;
         }
-        String sourceSelector = resolveSelector(source);
+        String sourceSelector = RecorderSelector.resolve(source);
         if (sourceSelector != null && denied("drag", sourceSelector, source)) {
             return;
         }
-        String targetSelector = resolveSelector(target);
+        String targetSelector = RecorderSelector.resolve(target);
         if (targetSelector != null && target != source && denied("drag", targetSelector, target)) {
             return;
         }
-        String windowRef = windowRef(window);
+        String windowRef = RecorderUi.windowRef(window);
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("window", windowRef);
-        args.put("x1", roundCoordinate(dragStartSceneX));
-        args.put("y1", roundCoordinate(dragStartSceneY));
-        args.put("x2", roundCoordinate(release.getSceneX()));
-        args.put("y2", roundCoordinate(release.getSceneY()));
+        args.put("x1", RecorderUi.roundCoordinate(dragStartSceneX));
+        args.put("y1", RecorderUi.roundCoordinate(dragStartSceneY));
+        args.put("x2", RecorderUi.roundCoordinate(release.getSceneX()));
+        args.put("y2", RecorderUi.roundCoordinate(release.getSceneY()));
         emitStep("fx_robot_drag", args);
         warn("drag", "coordinate-based drag is layout/DPI-sensitive; recorded scene coordinates relative to the window",
                 windowRef);
-    }
-
-    private static String windowRef(Window window) {
-        if (window instanceof Stage) {
-            String title = ((Stage) window).getTitle();
-            if (title != null && !title.isBlank()) {
-                return "title:" + title;
-            }
-        }
-        int index = Selectors.windows().indexOf(window);
-        return String.valueOf(Math.max(0, index));
-    }
-
-    private static final class CellLocation {
-        final Node table;
-        final int row;
-        final String column;
-
-        CellLocation(Node table, int row, String column) {
-            this.table = table;
-            this.row = row;
-            this.column = column;
-        }
-    }
-
-    private CellLocation cellLocationOf(Node node) {
-        for (Node current = node; current != null; current = current.getParent()) {
-            if (current instanceof TableCell) {
-                TableCell<?, ?> cell = (TableCell<?, ?>) current;
-                Node table = cell.getTableView();
-                if (table != null && cell.getIndex() >= 0 && cell.getTableColumn() != null) {
-                    return new CellLocation(table, cell.getIndex(), columnName(cell.getTableColumn()));
-                }
-            } else if (current instanceof TreeTableCell) {
-                TreeTableCell<?, ?> cell = (TreeTableCell<?, ?>) current;
-                Node table = cell.getTreeTableView();
-                if (table != null && cell.getIndex() >= 0 && cell.getTableColumn() != null) {
-                    return new CellLocation(table, cell.getIndex(), columnName(cell.getTableColumn()));
-                }
-            }
-        }
-        return null;
-    }
-
-    private static String columnName(TableColumnBase<?, ?> column) {
-        String text = column.getText();
-        return text == null || text.isBlank() ? "0" : text;
-    }
-
-    private Object safeTableRowArg(Node table, int row) {
-        try {
-            return tableRowArg(table, row);
-        } catch (RuntimeException e) {
-            return null;
-        }
-    }
-
-    /**
-     * Content condition "Column=Value" when a cell uniquely identifies the row, else the row index. It uses the model
-     * values: they cost no rendering (a click must not wait for the cell factories of a large table), and a replay
-     * compares model values first, so the condition finds the same row.
-     */
-    private Object tableRowArg(Node table, int row) {
-        TableGrid.Grid grid = TableGrid.grid(table);
-        List<String> columns = grid.columns();
-        List<String> cells = grid.raws(row);
-        for (int i = 0; i < columns.size() && i < cells.size(); i++) {
-            String column = columns.get(i);
-            String value = safe(cells.get(i)).trim();
-            if (column == null || column.isBlank() || value.isEmpty()
-                    || column.contains(";") || column.contains("=") || value.contains(";")) {
-                continue;
-            }
-            int matches = 0;
-            for (int r = 0; r < grid.rowCount(); r++) {
-                if (safe(grid.raw(r, i)).trim().equals(value)) {
-                    matches++;
-                }
-            }
-            if (matches == 1) {
-                return column + "=" + value;
-            }
-        }
-        List<String> conditions = new ArrayList<>();
-        boolean allSafe = !columns.isEmpty() && columns.size() == cells.size();
-        for (int i = 0; allSafe && i < columns.size(); i++) {
-            String column = columns.get(i);
-            String value = safe(cells.get(i)).trim();
-            if (column == null || column.isBlank() || column.contains(";") || column.contains("=")) {
-                allSafe = false;
-            } else if (!value.isEmpty() && !value.contains(";")) {
-                conditions.add(column + "=" + value);
-            }
-        }
-        if (allSafe && !conditions.isEmpty()) {
-            int matches = 0;
-            for (int r = 0; r < grid.rowCount(); r++) {
-                if (matchesConditions(grid, r, conditions)) {
-                    matches++;
-                }
-            }
-            if (matches == 1) {
-                return String.join(";", conditions);
-            }
-        }
-        return Integer.valueOf(row);
-    }
-
-    private static boolean matchesConditions(TableGrid.Grid grid, int row, List<String> conditions) {
-        List<String> columns = grid.columns();
-        for (String condition : conditions) {
-            int eq = condition.indexOf('=');
-            int columnIndex = columns.indexOf(condition.substring(0, eq));
-            if (columnIndex < 0 || !safe(grid.raw(row, columnIndex)).trim()
-                    .equals(condition.substring(eq + 1))) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private void recordSelectionStep(Node node) {
@@ -1739,7 +1375,7 @@ final class HumanRecorder {
             }
         }
         Collections.sort(indices);
-        String selector = resolveSelector(node);
+        String selector = RecorderSelector.resolve(node);
         if (selector == null) {
             skip("selection", "no stable selector could be resolved", Selectors.typeName(node));
             return;
@@ -1779,7 +1415,7 @@ final class HumanRecorder {
             String text = String.valueOf(list.getItems().get(row));
             Map<String, Object> args = new LinkedHashMap<>();
             args.put("selector", selector);
-            if (!text.isEmpty() && isUnique(list.getItems(), text)) {
+            if (!text.isEmpty() && RecorderUi.isUnique(list.getItems(), text)) {
                 args.put("value", text);
             } else {
                 args.put("index", row);
@@ -1810,7 +1446,7 @@ final class HumanRecorder {
             Map<String, Object> args = new LinkedHashMap<>();
             args.put("selector", selector);
             args.put("action", "select");
-            args.put("row", tableRowArg(node, row));
+            args.put("row", RecorderTable.rowArg(node, row));
             emitStep("fx_table", args);
         }
     }
@@ -1845,7 +1481,7 @@ final class HumanRecorder {
             return;
         }
         flushAllTextEdits();
-        String selector = resolveSelector(control);
+        String selector = RecorderSelector.resolve(control);
         if (selector == null) {
             skip("selection", "no stable selector could be resolved", Selectors.typeName(control));
             return;
@@ -1860,7 +1496,7 @@ final class HumanRecorder {
         String text = String.valueOf(newValue);
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("selector", selector);
-        if (!text.isEmpty() && isUnique(items, text)) {
+        if (!text.isEmpty() && RecorderUi.isUnique(items, text)) {
             args.put("value", text);
         } else if (index >= 0) {
             args.put("index", index);
@@ -1868,19 +1504,6 @@ final class HumanRecorder {
             args.put("value", text);
         }
         emitStep("fx_select", args);
-    }
-
-    private static boolean isUnique(List<?> items, String text) {
-        if (items == null) {
-            return false;
-        }
-        int count = 0;
-        for (Object item : items) {
-            if (item != null && text.equals(String.valueOf(item))) {
-                count++;
-            }
-        }
-        return count == 1;
     }
 
     private void tabSelectionChanged(TabPane pane, Tab tab) {
@@ -1894,7 +1517,7 @@ final class HumanRecorder {
             return;
         }
         flushAllTextEdits();
-        String selector = resolveSelector(pane);
+        String selector = RecorderSelector.resolve(pane);
         if (selector == null) {
             skip("tab", "no stable selector could be resolved", Selectors.typeName(pane));
             return;
@@ -1926,38 +1549,13 @@ final class HumanRecorder {
         if (!(target instanceof Node)) {
             return;
         }
-        MenuItem item = menuItemFromPopup((Node) target);
+        MenuItem item = RecorderMenus.menuItemFromPopup((Node) target);
         if (item == null || item instanceof Menu || item.isDisable()) {
             return;
         }
         suppressedMenuActions.add(item);
         Platform.runLater(() -> suppressedMenuActions.remove(item));
         menuAction(item);
-    }
-
-    private static MenuItem menuItemFromPopup(Node target) {
-        for (Node node = target; node != null; node = node.getParent()) {
-            String className = node.getClass().getName();
-            if (className.contains("MenuItemContainer") || node.getStyleClass().contains("menu-item")) {
-                try {
-                    Method method = node.getClass().getMethod("getItem");
-                    if (!method.canAccess(node)) {
-                        try {
-                            method.setAccessible(true);
-                        } catch (RuntimeException ignored) {
-                            // fall through to the call; classpath JavaFX allows public access
-                        }
-                    }
-                    Object item = method.invoke(node);
-                    if (item instanceof MenuItem) {
-                        return (MenuItem) item;
-                    }
-                } catch (ReflectiveOperationException | RuntimeException ignored) {
-                    return null;
-                }
-            }
-        }
-        return null;
     }
 
     private void menuAction(MenuItem item) {
@@ -1971,9 +1569,9 @@ final class HumanRecorder {
             return;
         }
         flushAllTextEdits();
-        MenuBar bar = menuBarOf(item);
+        MenuBar bar = RecorderMenus.menuBarOf(item);
         if (bar != null) {
-            String selector = resolveSelector(bar);
+            String selector = RecorderSelector.resolve(bar);
             if (selector == null) {
                 skip("menu", "no stable selector for the MenuBar", Selectors.typeName(bar));
                 return;
@@ -1981,7 +1579,7 @@ final class HumanRecorder {
             if (denied("menu", selector, bar)) {
                 return;
             }
-            String path = menuPath(item);
+            String path = RecorderMenus.menuPath(item);
             if (path == null) {
                 skip("menu", "menu entry has no complete text path", item.getText());
                 return;
@@ -1992,14 +1590,14 @@ final class HumanRecorder {
             emitStep("fx_menu", args);
             return;
         }
-        ContextInfo context = contextInfoOf(item);
+        RecorderMenus.ContextInfo context = RecorderMenus.contextInfoOf(item);
         if (context != null) {
             Node owner = context.owner;
             if (owner == null) {
                 skip("menu", "context menu has no owner node", item.getText());
                 return;
             }
-            String selector = resolveSelector(owner);
+            String selector = RecorderSelector.resolve(owner);
             if (selector == null) {
                 skip("menu", "no stable selector for the menu owner", Selectors.typeName(owner));
                 return;
@@ -2008,7 +1606,7 @@ final class HumanRecorder {
                 if (denied("menu", selector, owner)) {
                     return;
                 }
-                String path = menuButtonPath(item);
+                String path = RecorderMenus.menuButtonPath(item);
                 if (path == null) {
                     skip("menu", "menu entry has no complete text path", item.getText());
                     return;
@@ -2031,335 +1629,7 @@ final class HumanRecorder {
         skip("menu", "menu entry has no replayable owner", item.getText());
     }
 
-    private ContextInfo contextInfoOf(MenuItem item) {
-        ContextMenu popup = null;
-        for (MenuItem current = item; current != null; current = current.getParentMenu()) {
-            ContextMenu found = current.getParentPopup();
-            if (found != null) {
-                popup = found;
-                break;
-            }
-        }
-        for (Window window : Selectors.windows()) {
-            if (window.getScene() != null && window.getScene().getRoot() != null) {
-                ContextInfo found = findContextMenu(window.getScene().getRoot(), item, popup);
-                if (found != null) {
-                    return found;
-                }
-            }
-        }
-        if (popup == null) {
-            return null;
-        }
-        Node owner = popup.getOwnerNode();
-        return new ContextInfo(owner, owner instanceof MenuButton);
-    }
-
-    private ContextInfo findContextMenu(Node node, MenuItem item, ContextMenu known) {
-        if (node instanceof Control) {
-            ContextMenu menu = ((Control) node).getContextMenu();
-            if (menu != null && (menu == known || containsInList(menu.getItems(), item))) {
-                return new ContextInfo(node, false);
-            }
-        }
-        if (node instanceof MenuButton && containsInList(((MenuButton) node).getItems(), item)) {
-            return new ContextInfo(node, true);
-        }
-        if (node instanceof TabPane) {
-            for (Tab tab : ((TabPane) node).getTabs()) {
-                if (tab.getContextMenu() != null && (tab.getContextMenu() == known
-                        || containsInList(tab.getContextMenu().getItems(), item))) {
-                    return new ContextInfo(node, false);
-                }
-            }
-        }
-        if (node instanceof TableView) {
-            ContextInfo info = findColumnContextMenu(((TableView<?>) node).getColumns(), item, known, node);
-            if (info != null) {
-                return info;
-            }
-        } else if (node instanceof TreeTableView) {
-            ContextInfo info = findColumnContextMenu(((TreeTableView<?>) node).getColumns(), item, known, node);
-            if (info != null) {
-                return info;
-            }
-        }
-        for (Node child : Selectors.children(node, false)) {
-            ContextInfo found = findContextMenu(child, item, known);
-            if (found != null) {
-                return found;
-            }
-        }
-        return null;
-    }
-
-    private ContextInfo findColumnContextMenu(List<? extends TableColumnBase<?, ?>> columns, MenuItem item,
-            ContextMenu known, Node owner) {
-        for (TableColumnBase<?, ?> column : columns) {
-            if (column.getContextMenu() != null && (column.getContextMenu() == known
-                    || containsInList(column.getContextMenu().getItems(), item))) {
-                return new ContextInfo(owner, false);
-            }
-            ContextInfo nested = findColumnContextMenu(column.getColumns(), item, known, owner);
-            if (nested != null) {
-                return nested;
-            }
-        }
-        return null;
-    }
-
-    private static String menuButtonPath(MenuItem item) {
-        List<String> parts = new ArrayList<>();
-        for (MenuItem current = item; current != null; current = current.getParentMenu()) {
-            if (current.getText() == null || current.getText().isBlank()) {
-                return null;
-            }
-            parts.add(0, current.getText());
-        }
-        return parts.isEmpty() ? null : String.join(" > ", parts);
-    }
-
-    private static boolean containsInList(List<MenuItem> items, MenuItem target) {
-        for (MenuItem item : items) {
-            if (containsMenuItem(item, target)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static final class ContextInfo {
-        final Node owner;
-        final boolean menuButton;
-
-        ContextInfo(Node owner, boolean menuButton) {
-            this.owner = owner;
-            this.menuButton = menuButton;
-        }
-    }
-
-    private MenuBar menuBarOf(MenuItem item) {
-        List<MenuBar> bars = new ArrayList<>();
-        for (Window window : Selectors.windows()) {
-            if (window.getScene() != null && window.getScene().getRoot() != null) {
-                collectMenuBars(window.getScene().getRoot(), bars);
-            }
-        }
-        for (MenuBar bar : bars) {
-            for (Menu menu : bar.getMenus()) {
-                if (containsMenuItem(menu, item)) {
-                    return bar;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static void collectMenuBars(Node node, List<MenuBar> out) {
-        if (node instanceof MenuBar) {
-            out.add((MenuBar) node);
-        }
-        for (Node child : Selectors.children(node, false)) {
-            collectMenuBars(child, out);
-        }
-    }
-
-    private static boolean containsMenuItem(MenuItem container, MenuItem target) {
-        if (container == target) {
-            return true;
-        }
-        if (container instanceof Menu) {
-            for (MenuItem child : ((Menu) container).getItems()) {
-                if (containsMenuItem(child, target)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private static String menuPath(MenuItem item) {
-        List<String> parts = new ArrayList<>();
-        for (MenuItem current = item; current != null; current = current.getParentMenu()) {
-            if (current.getText() == null || current.getText().isBlank()) {
-                return null;
-            }
-            parts.add(0, current.getText());
-        }
-        return parts.size() < 2 ? null : String.join(" > ", parts);
-    }
-
-    // ---------------------------------------------------------------- selector resolution and reporting
-
-    private String resolveSelector(Node node) {
-        if (node == null || node.getScene() == null) {
-            return null;
-        }
-        String id = node.getId();
-        if (id != null && !id.isEmpty()) {
-            List<Node> byId = safeFindAll("id=" + id);
-            if (byId != null && !byId.isEmpty()) {
-                if (byId.size() == 1 && byId.get(0) == node) {
-                    if (isSimpleId(id) && resolvesTo(id, node)) {
-                        return id;
-                    }
-                    if (resolvesTo("id=" + id, node)) {
-                        return "id=" + id;
-                    }
-                }
-                int index = identityIndex(byId, node);
-                if (index >= 0) {
-                    String duplicate = "id=" + id + "@" + index;
-                    if (resolvesTo(duplicate, node)) {
-                        return duplicate;
-                    }
-                }
-            }
-        }
-        String accessible = node.getAccessibleText();
-        if (accessible != null && !accessible.isBlank() && uniqueSelector("accessible=" + accessible, node)) {
-            return "accessible=" + accessible;
-        }
-        for (String label : labelsFor(node)) {
-            if (!label.isBlank() && uniqueSelector("label=" + label, node)) {
-                return "label=" + label;
-            }
-        }
-        if (node instanceof Labeled) {
-            String text = ((Labeled) node).getText();
-            if (text != null && !text.isBlank() && uniqueSelector("text=" + text, node)) {
-                return "text=" + text;
-            }
-        }
-        if (node instanceof Control) {
-            Tooltip tooltip = ((Control) node).getTooltip();
-            if (tooltip != null && tooltip.getText() != null && !tooltip.getText().isBlank()
-                    && uniqueSelector("tooltip=" + tooltip.getText(), node)) {
-                return "tooltip=" + tooltip.getText();
-            }
-        }
-        String role = roleName(node);
-        if (role != null && uniqueSelector("role=" + role, node)) {
-            return "role=" + role;
-        }
-        String path = Selectors.nodePath(node);
-        if (path != null && !path.isBlank()) {
-            String ref = "ref=" + path;
-            if (resolvesTo(ref, node)) {
-                return ref;
-            }
-        }
-        return null;
-    }
-
-    private static boolean isSimpleId(String id) {
-        return id.matches("[A-Za-z_][A-Za-z0-9_-]*") && !Character.isUpperCase(id.charAt(0));
-    }
-
-    private static List<Node> safeFindAll(String selector) {
-        try {
-            return Selectors.findAll(selector);
-        } catch (RuntimeException e) {
-            return null;
-        }
-    }
-
-    private static boolean uniqueSelector(String selector, Node node) {
-        List<Node> found = safeFindAll(selector);
-        return found != null && found.size() == 1 && found.get(0) == node;
-    }
-
-    private static boolean resolvesTo(String selector, Node node) {
-        try {
-            return Selectors.find(selector) == node;
-        } catch (RuntimeException e) {
-            return false;
-        }
-    }
-
-    private static int identityIndex(List<Node> nodes, Node target) {
-        for (int i = 0; i < nodes.size(); i++) {
-            if (nodes.get(i) == target) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    private static List<String> labelsFor(Node target) {
-        List<String> texts = new ArrayList<>();
-        for (Window window : Selectors.windows()) {
-            if (window.getScene() != null && window.getScene().getRoot() != null) {
-                collectLabels(window.getScene().getRoot(), target, texts);
-            }
-        }
-        return texts;
-    }
-
-    private static void collectLabels(Node node, Node target, List<String> out) {
-        if (node instanceof Label) {
-            Label label = (Label) node;
-            if (label.getLabelFor() == target && label.getText() != null && !label.getText().isBlank()
-                    && !out.contains(label.getText())) {
-                out.add(label.getText());
-            }
-        }
-        for (Node child : Selectors.children(node, false)) {
-            collectLabels(child, target, out);
-        }
-    }
-
-    private static String roleName(Node node) {
-        if (node instanceof CheckBox) {
-            return "checkbox";
-        }
-        if (node instanceof RadioButton) {
-            return null;
-        }
-        if (node instanceof MenuButton) {
-            return null;
-        }
-        if (node instanceof ButtonBase) {
-            return "button";
-        }
-        if (node instanceof TextInputControl) {
-            return "textbox";
-        }
-        if (node instanceof ComboBoxBase || node instanceof ChoiceBox) {
-            return "combobox";
-        }
-        if (node instanceof ListView) {
-            return "list";
-        }
-        if (node instanceof TableView || node instanceof TreeTableView) {
-            return "table";
-        }
-        if (node instanceof TreeView) {
-            return "tree";
-        }
-        if (node instanceof TabPane) {
-            return "tab";
-        }
-        if (node instanceof MenuBar) {
-            return "menu";
-        }
-        if (node instanceof javafx.scene.control.Slider) {
-            return "slider";
-        }
-        if (node instanceof javafx.scene.control.Spinner) {
-            return "spinner";
-        }
-        if (node instanceof javafx.scene.control.DatePicker) {
-            return "datepicker";
-        }
-        if (node instanceof Labeled) {
-            return "label";
-        }
-        if (node instanceof javafx.scene.image.ImageView) {
-            return "image";
-        }
-        return null;
-    }
+    // ---------------------------------------------------------------- reporting
 
     private boolean denied(String action, String selector, Node node) {
         try {
@@ -2402,7 +1672,7 @@ final class HumanRecorder {
     private static final class TextEdit {
         final String baseline;
         String current;
-        CellLocation cell;
+        RecorderTable.CellLocation cell;
         Object cellRowArg;
 
         TextEdit(String baseline, String current) {

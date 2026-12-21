@@ -155,7 +155,7 @@ final class Selectors {
             for (Node root : roots) {
                 SelectorSearch.collectByTooltip(root, sel.substring(sel.indexOf('=') + 1), tooltipContains, found);
             }
-            return SelectorSearch.preferVisible(found);
+            return reachableFirst(SelectorSearch.preferVisible(found));
         }
         boolean byRole = sel.startsWith("role=");
         boolean byId = sel.startsWith("id=");
@@ -310,9 +310,6 @@ final class Selectors {
     /**
      * Splits the payload of an {@code id=} selector into the literal fx:id and an optional
      * {@code @<n>} match index. A trailing {@code @} is only an index when digits follow it.
-    /**
-     * Splits the payload of an {@code id=} selector into the literal fx:id and an optional
-     * {@code @<n>} match index. A trailing {@code @} is only an index when digits follow it.
      */
     static IdSpec parseIdSelector(String spec) {
         return SelectorParser.parseIdSelector(spec);
@@ -390,9 +387,6 @@ final class Selectors {
         return out;
     }
 
-    /**
-     * Nodes that a selector without matches probably meant: the same text or fx:id ignoring case, or containing
-     * it. Only for the text-like and id selectors, where a typo or a changed label is the usual cause.
     /** Nodes a selector without matches probably meant; see {@link SelectorSearch#similar(String)}. */
     static List<Node> similar(String selector) {
         return SelectorSearch.similar(selector);

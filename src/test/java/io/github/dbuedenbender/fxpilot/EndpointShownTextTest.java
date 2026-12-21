@@ -23,6 +23,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.VBox;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
@@ -271,6 +272,7 @@ class EndpointShownTextTest extends UiTestBase {
         TestUi.onFx(() -> {
             Button behind = new Button("Twin");
             behind.setId("behindTwin");
+            behind.setTooltip(new Tooltip("Twin hint"));
             Stage window = new Stage();
             window.setTitle("Behind");
             window.setScene(new Scene(new VBox(behind), 200, 100));
@@ -278,6 +280,7 @@ class EndpointShownTextTest extends UiTestBase {
 
             Button front = new Button("Twin");
             front.setId("dialogTwin");
+            front.setTooltip(new Tooltip("Twin hint"));
             Stage dialog = new Stage();
             dialog.initModality(Modality.APPLICATION_MODAL);
             dialog.setTitle("Pick");
@@ -301,6 +304,36 @@ class EndpointShownTextTest extends UiTestBase {
         Map<String, Object> clicked = json(click.body());
         assertEquals("dialogTwin", ((Map<?, ?>) clicked.get("node")).get("id"));
         assertNull(clicked.get("blockedBy"), click.body());
+    }
+
+    @Test
+    void tooltipSelectorsPreferTheModalDialogOverTheWindowsItBlocks() throws Exception {
+        showModalOverWindow();
+        Map<String, Object> found = json(read("/matches", "selector", "tooltip=Twin hint"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> matches = (List<Map<String, Object>>) found.get("matches");
+        assertEquals(2, matches.size());
+        assertEquals("dialogTwin", matches.get(0).get("id"));
+        assertEquals("behindTwin", matches.get(1).get("id"));
+    }
+
+    @Test
+    void tableTooSlowFailsWithStableCode() throws Exception {
+        showOrders();
+        TestUi.onFx(() -> {
+            @SuppressWarnings("unchecked")
+            TableView<int[]> table = (TableView<int[]>) Selectors.find("statusOrders");
+            TableGrid.Grid grid = TableGrid.grid(table, 0L);
+            try {
+                Thread.sleep(2);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            FxPilotException error = assertThrows(FxPilotException.class, () -> grid.cell(0, 0));
+            assertEquals(422, error.status);
+            assertEquals(Codes.TABLE_TOO_SLOW, error.code);
+            assertTrue(error.getMessage().contains("raw=true"), error.getMessage());
+        });
     }
 
     @Test

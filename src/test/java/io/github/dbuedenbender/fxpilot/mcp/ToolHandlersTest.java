@@ -223,6 +223,34 @@ class ToolHandlersTest {
     }
 
     @Test
+    void aScreenshotRejectedWithTheStaleTokenIsRepeatedWithTheNewOne() throws Exception {
+        String unauthorized = "{\"error\":\"missing or wrong X-FxPilot-Token\",\"code\":\"UNAUTHORIZED\"}";
+        try (ServerSocket server = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+            java.nio.file.Path tokenFile = io.github.dbuedenbender.fxpilot.internal.TokenFiles.file(server.getLocalPort());
+            java.nio.file.Files.deleteIfExists(tokenFile);
+            List<String> heads = new java.util.concurrent.CopyOnWriteArrayList<>();
+            Thread worker = answer(server, List.of(401, 200), List.of(unauthorized, "png-bytes"), heads, () -> {
+                try {
+                    java.nio.file.Files.createDirectories(tokenFile.getParent());
+                    java.nio.file.Files.writeString(tokenFile, "fresh-token");
+                } catch (java.io.IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+            });
+            try {
+                byte[] png = ScreenshotTools.capture(Map.of(), "http://127.0.0.1:" + server.getLocalPort());
+                assertEquals("png-bytes", new String(png, StandardCharsets.UTF_8));
+                worker.join(5000);
+                assertEquals(2, heads.size(), heads.toString());
+                assertFalse(heads.get(0).contains("X-FxPilot-Token"), heads.get(0));
+                assertTrue(heads.get(1).contains("X-FxPilot-Token: fresh-token"), heads.get(1));
+            } finally {
+                java.nio.file.Files.deleteIfExists(tokenFile);
+            }
+        }
+    }
+
+    @Test
     void aSnapshotOfATableTooSlowToRenderKeepsTheModelValuesAndTheDiffComparesThem() throws Exception {
         String tooSlow = "{\"error\":\"Reading the shown cell text took longer than 5 s\",\"code\":\"TABLE_TOO_SLOW\"}";
         String rows = "{\"columns\":[\"Order\",\"State\"],\"rowCount\":1,\"from\":0,\"to\":0,\"complete\":true,"

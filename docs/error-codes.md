@@ -40,11 +40,11 @@ Every error response carries a stable `code` next to the human-readable message:
 | `HOST_REJECTED` / `ORIGIN_REJECTED` | 403 | Request not addressed to `127.0.0.1:<port>`, or sent by a web page (DNS rebinding guard) |
 | `TOOLKIT_NOT_RUNNING` | 503 | JavaFX toolkit is not running yet |
 | `FX_THREAD_TIMEOUT` | 504 | FX thread busy for more than 10 s |
+| `INVALID_VALUE` | 400 | Also: a boolean parameter that is not `true` or `false` (`checked=yes` is rejected instead of read as `false`) |
+| `ACTION_FAILED` / `INTERNAL_ERROR` | 500 | Handler threw / unexpected error |
 
 `TOOLKIT_NOT_RUNNING` and `FX_THREAD_TIMEOUT` are typical right after the application starts, while it builds its
 first window or loads its context on the FX thread. `fx_wait_for_window` and `fx_wait_for` count them as "not yet" and
 keep polling until their `timeoutMs`; every other tool fails at once. So after starting an application, call
 `fx_wait_for_window` first (e.g. `timeoutMs=90000`) and only then `fx_health` or other tools.
-| `INVALID_VALUE` | 400 | Also: a boolean parameter that is not `true` or `false` (`checked=yes` is rejected instead of read as `false`) |
-| `ACTION_FAILED` / `INTERNAL_ERROR` | 500 | Handler threw / unexpected error |
 

@@ -17,8 +17,6 @@ package io.github.dbuedenbender.fxpilot.mcp;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
@@ -38,12 +36,7 @@ final class ScreenshotTools {
 
     /** Fetches the PNG bytes from the endpoint; shared by screenshot tools and failure screenshots. */
     static byte[] capture(Map<String, Object> a, String base) throws Exception {
-        HttpResponse<byte[]> r = EndpointClient.http().send(
-                EndpointClient.request("/screenshot", a, false, base), HttpResponse.BodyHandlers.ofByteArray());
-        if (r.statusCode() != 200) {
-            throw EndpointClient.failure(r.statusCode(), new String(r.body(), StandardCharsets.UTF_8));
-        }
-        return r.body();
+        return EndpointClient.getBytes("/screenshot", a, base);
     }
 
     static Map<String, Object> screenshot(Map<String, Object> a, String base) throws Exception {
@@ -62,9 +55,9 @@ final class ScreenshotTools {
         }
         Path baseline = Path.of(String.valueOf(baselineArg));
         if (Boolean.TRUE.equals(a.get("update")) || !Files.exists(baseline)) {
-            ToolPaths.writablePath(baseline.toString());
+            baseline = ToolPaths.writablePath(baseline.toString());
         } else {
-            ToolPaths.readablePath(baseline.toString());
+            baseline = ToolPaths.readablePath(baseline.toString());
         }
         boolean update = Boolean.TRUE.equals(a.get("update"));
         double tolerance = a.get("tolerance") instanceof Number ? ((Number) a.get("tolerance")).doubleValue() : 0.01;

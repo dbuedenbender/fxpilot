@@ -4,7 +4,7 @@
 
 | Symptom | Cause / fix |
 |---|---|
-| `HTTP 503: JavaFX toolkit is not running (yet)` | The app is starting or has no FX thread yet. Wait and retry, or call `fx_health` until it answers. |
+| `HTTP 503: JavaFX toolkit is not running (yet)` | The app is starting or has no FX thread yet. Call `fx_wait_for_window` (or `fx_wait_for`) first; it keeps polling while the toolkit starts. Other tools, including `fx_health`, fail at once with this error. |
 | `Cannot reach the app at ...` | Wrong port, `-Dfxpilot.port` missing, or the app ended. |
 | Nothing listens and stderr says `JavaFX not found` | The app runs without JavaFX on the class/module path, or JavaFX is older than 11. |
 | `NoClassDefFoundError: com/sun/net/httpserver/HttpServer` | Modular app with FxPilot on the class path: add `--add-modules jdk.httpserver`, or put `fxpilot.jar` on the module path. |

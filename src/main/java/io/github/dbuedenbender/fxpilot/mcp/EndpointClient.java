@@ -144,29 +144,52 @@ final class EndpointClient {
     }
 
     static String get(String path, Map<String, Object> a, String base) throws Exception {
-        return sendWithFreshToken(path, a, false, base);
+        return body(send(path, a, false, base));
     }
 
     static String post(String path, Map<String, Object> a, String base) throws Exception {
-        return sendWithFreshToken(path, a, true, base);
+        return body(send(path, a, true, base));
     }
 
     /**
-     * Sends the request; on 401 it reads the token again and repeats the request once if the token changed. Right
-     * after an application (re)starts, a request can carry the previous run's token or none, because the new token
-     * file did not exist yet when the request was built. A rejected request did not run, so repeating it is safe.
+     * Sends the request and returns the HTTP response, without treating a status &gt;= 400 as an exception.
+     * On 401 it reads the token again and repeats the request once if the token changed. Right after an
+     * application (re)starts, a request can carry the previous run's token or none, because the new token file did
+     * not exist yet when the request was built. A rejected request did not run, so repeating it is safe.
      */
-    private static String sendWithFreshToken(String path, Map<String, Object> a, boolean post, String base) throws Exception {
+    static HttpResponse<String> send(String path, Map<String, Object> a, boolean post, String base) throws Exception {
         HttpRequest req = request(path, a, post, base);
-        try {
-            return send(req);
-        } catch (HttpFailure e) {
-            String sent = req.headers().firstValue("X-FxPilot-Token").orElse("");
-            if (e.status != 401 || sent.equals(token(base))) {
-                throw e;
-            }
-            return send(request(path, a, post, base));
+        HttpResponse<String> response = http().send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (response.statusCode() == 401 && tokenChanged(req, base)) {
+            response = http().send(request(path, a, post, base),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         }
+        return response;
+    }
+
+    /** Sends a GET request and returns the response bytes, with the same 401 token retry as {@link #send}. */
+    static byte[] getBytes(String path, Map<String, Object> a, String base) throws Exception {
+        HttpRequest req = request(path, a, false, base);
+        HttpResponse<byte[]> response = http().send(req, HttpResponse.BodyHandlers.ofByteArray());
+        if (response.statusCode() == 401 && tokenChanged(req, base)) {
+            response = http().send(request(path, a, false, base), HttpResponse.BodyHandlers.ofByteArray());
+        }
+        if (response.statusCode() != 200) {
+            throw failure(response.statusCode(), new String(response.body(), StandardCharsets.UTF_8));
+        }
+        return response.body();
+    }
+
+    private static String body(HttpResponse<String> response) throws HttpFailure {
+        if (response.statusCode() >= 400) {
+            throw failure(response.statusCode(), response.body());
+        }
+        return response.body();
+    }
+
+    private static boolean tokenChanged(HttpRequest sent, String base) {
+        String sentToken = sent.headers().firstValue("X-FxPilot-Token").orElse("");
+        return !sentToken.equals(token(base));
     }
 
     static HttpRequest request(String path, Map<String, Object> a, boolean post, String base) {
@@ -207,14 +230,6 @@ final class EndpointClient {
         // Even without the property/env locally, the endpoint in another JVM may use its maximum (60 s).
         long timeout = Math.max(76_000, actionTimeout + 16_000);
         return Duration.ofMillis(Math.min(120_000, timeout));
-    }
-
-    private static String send(HttpRequest req) throws Exception {
-        HttpResponse<String> r = http().send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (r.statusCode() >= 400) {
-            throw failure(r.statusCode(), r.body());
-        }
-        return r.body();
     }
 
     /**

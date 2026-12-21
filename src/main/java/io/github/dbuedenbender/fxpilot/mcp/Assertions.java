@@ -18,7 +18,6 @@ package io.github.dbuedenbender.fxpilot.mcp;
 import io.github.dbuedenbender.fxpilot.internal.Json;
 
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -103,8 +102,7 @@ final class Assertions {
         Object countArg = a.get("count");
         if (countArg != null) {
             int want = intArg(a, "count");
-            HttpResponse<String> c = EndpointClient.http().send(EndpointClient.request("/matches", ToolHandlers.withSelector(a), false, base),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<String> c = EndpointClient.send("/matches", ToolHandlers.withSelector(a), false, base);
             if (c.statusCode() != 200) {
                 problems.add("HTTP " + c.statusCode() + ": " + c.body());
             } else {
@@ -122,8 +120,7 @@ final class Assertions {
             needNode = false;
         }
         if (needNode) {
-            HttpResponse<String> r = EndpointClient.http().send(EndpointClient.request("/node", ToolHandlers.withSelector(a), false, base),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<String> r = EndpointClient.send("/node", ToolHandlers.withSelector(a), false, base);
             if (r.statusCode() == 404) {
                 if (expectExists) {
                     problems.add("node does not exist");
@@ -140,8 +137,7 @@ final class Assertions {
             Map<String, Object> args = new LinkedHashMap<>(a);
             args.put("op", "propertyGet");
             args.put("name", String.valueOf(a.get("property")));
-            HttpResponse<String> pr = EndpointClient.http().send(EndpointClient.request("/exec", args, false, base),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<String> pr = EndpointClient.send("/exec", args, false, base);
             if (pr.statusCode() != 200) {
                 problems.add("property HTTP " + pr.statusCode() + ": " + pr.body());
             } else {
