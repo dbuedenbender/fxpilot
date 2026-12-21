@@ -51,8 +51,8 @@ class TableGridTest {
     void conditionsMatchTrimmedCellsByColumnName() {
         TableGrid.Grid grid = grid();
         List<TableGrid.Condition> conditions = TableGrid.conditions(grid, "State=Open; Order=4711 ");
-        assertTrue(TableGrid.matches(grid, 0, conditions));
-        assertFalse(TableGrid.matches(grid, 1, conditions));
+        assertTrue(TableGrid.matches(grid, 0, conditions, false));
+        assertFalse(TableGrid.matches(grid, 1, conditions, false));
         assertEquals(List.of("4711", "Open"), grid.cells(0));
     }
 

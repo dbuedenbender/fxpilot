@@ -175,14 +175,26 @@ final class FxThread {
                 meta.put("redacted", true);
                 target.set(meta);
             }
+            // checked before the action, which may close the dialog
+            javafx.stage.Stage blocking = Selectors.blockingModal(node);
             action.accept(node);
             Map<String, Object> actionResult = new LinkedHashMap<>();
             actionResult.put("status", "done");
             actionResult.put("node", NodeInfo.info(node));
+            List<String> warnings = new java.util.ArrayList<>();
             if (all.size() > 1 && !disambiguated) {
                 actionResult.put("matches", all.size());
-                actionResult.put("warning", "Selector matched " + all.size() + " nodes, used the first one. "
+                warnings.add("Selector matched " + all.size() + " nodes, used the first one. "
                         + "Add #id, a CSS class, text= or nth=<index> to be specific, or call fx_find.");
+            }
+            if (blocking != null) {
+                actionResult.put("blockedBy", blocking.getTitle() == null ? "" : blocking.getTitle());
+                warnings.add("The node is in a window behind the open modal dialog"
+                        + (blocking.getTitle() == null || blocking.getTitle().isBlank() ? "" : " '" + blocking.getTitle() + "'")
+                        + "; a user cannot reach it. Answer or close the dialog first, or target a node of the dialog.");
+            }
+            if (!warnings.isEmpty()) {
+                actionResult.put("warning", String.join(" ", warnings));
             }
             return actionResult;
         });

@@ -417,6 +417,30 @@ class HumanRecorderTest extends UiTestBase {
     }
 
     @Test
+    void aRecordedTableRowConditionUsesTheModelValueNotTheShownText() throws Exception {
+        TestUi.onFx(() -> {
+            @SuppressWarnings("unchecked")
+            TableView<Object> table = (TableView<Object>) Selectors.find("customers");
+            @SuppressWarnings("unchecked")
+            TableColumn<Object, Object> name = (TableColumn<Object, Object>) table.getColumns().get(0);
+            name.setCellFactory(c -> new javafx.scene.control.TableCell<Object, Object>() {
+                @Override
+                protected void updateItem(Object item, boolean empty) {
+                    super.updateItem(item, empty);
+                    setText(empty || item == null ? null : String.valueOf(item).toUpperCase());
+                }
+            });
+        });
+        start();
+        withUserInput("customers", () -> ((TableView<?>) Selectors.find("customers")).getSelectionModel().select(1));
+        Map<String, Object> stopped = stop();
+        List<Map<String, Object>> steps = steps(stopped);
+        assertEquals(1, steps.size(), Json.write(stopped));
+        // the model value: cheap to find while recording, and the replay compares model values first
+        assertEquals("Name=Acme", args(steps.get(0)).get("row"));
+    }
+
+    @Test
     void tableCellDoubleClickAndEditorTextBecomeTableSteps() throws Exception {
         start();
         TestUi.onFx(() -> {

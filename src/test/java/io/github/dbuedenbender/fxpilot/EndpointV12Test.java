@@ -324,6 +324,12 @@ class EndpointV12Test extends UiTestBase {
         assertEquals(List.of("Acme | DE"), page.get("rows"));
         assertEquals(false, page.get("complete"));
 
+        // where searches the whole table, also rows outside the requested page
+        Map<String, Object> firstRowOnly = json(read("/exec", "op", "tableRows", "selector", "customers", "limit", "1",
+                "where", "Country=AT"));
+        assertEquals(1, list(firstRowOnly.get("rows")).size());
+        assertEquals(List.of(2L), firstRowOnly.get("matches"));
+
         assertEquals("DE", json(read("/exec", "op", "tableCell", "selector", "customers", "row", "Name=Acme",
                 "column", "Country")).get("value"));
         ok("/exec", "op", "tableSelect", "selector", "customers", "row", "Name = Beta | Corp ; Country=AT");

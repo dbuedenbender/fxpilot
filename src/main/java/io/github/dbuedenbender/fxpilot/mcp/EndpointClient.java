@@ -144,11 +144,29 @@ final class EndpointClient {
     }
 
     static String get(String path, Map<String, Object> a, String base) throws Exception {
-        return send(request(path, a, false, base));
+        return sendWithFreshToken(path, a, false, base);
     }
 
     static String post(String path, Map<String, Object> a, String base) throws Exception {
-        return send(request(path, a, true, base));
+        return sendWithFreshToken(path, a, true, base);
+    }
+
+    /**
+     * Sends the request; on 401 it reads the token again and repeats the request once if the token changed. Right
+     * after an application (re)starts, a request can carry the previous run's token or none, because the new token
+     * file did not exist yet when the request was built. A rejected request did not run, so repeating it is safe.
+     */
+    private static String sendWithFreshToken(String path, Map<String, Object> a, boolean post, String base) throws Exception {
+        HttpRequest req = request(path, a, post, base);
+        try {
+            return send(req);
+        } catch (HttpFailure e) {
+            String sent = req.headers().firstValue("X-FxPilot-Token").orElse("");
+            if (e.status != 401 || sent.equals(token(base))) {
+                throw e;
+            }
+            return send(request(path, a, post, base));
+        }
     }
 
     static HttpRequest request(String path, Map<String, Object> a, boolean post, String base) {

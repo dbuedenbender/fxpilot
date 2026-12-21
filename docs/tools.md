@@ -128,6 +128,8 @@ With `-Dfxpilot.strictSelectors=true` (or `FXPILOT_STRICT=true`), ambiguous acti
              "candidates": [{"type": "Button", "id": "ok", "text": "OK", "ref": "...", "uid": "n4"}, ...]}}
 ```
 
+While a modal dialog is open, matches inside the dialog (and the windows it owns) come before matches in the windows it blocks, because a user can only reach the dialog. `text=OK` therefore hits the dialog's button even when the main window has one too. An action on a node behind the dialog still runs, but the answer carries `blockedBy` with the dialog's title and a `warning`.
+
 Errors carry `details` that tell the agent how to continue: the candidates of an ambiguous selector (pick one by `uid=`), and for `NODE_NOT_FOUND` nodes with a similar text or id (`text=ok` finds the button `OK`). The MCP server passes them on in the tool error.
 
 ### Dialogs, forms and tables
@@ -150,7 +152,7 @@ fx_set_text(selector="quantity", text="12", commit="tab")
 fx_set_text(selector="customerFilter", text="Samp", typed=true)
 ```
 
-**Table rows by content.** `row` accepts `Column=Value[;Column=Value]` everywhere it accepts an index, so a step keeps working when the application sorts or inserts rows. No match gives `ROW_NOT_FOUND`, several matches `NODE_AMBIGUOUS` with the row indices. `fx_table(action="rows")` reads rows with `where`, `cells`, `from`/`to` and `limit`; a `snapshot` and a later `diff` show what an action changed:
+**Table rows by content.** `row` accepts `Column=Value[;Column=Value]` everywhere it accepts an index, so a step keeps working when the application sorts or inserts rows. No match gives `ROW_NOT_FOUND`, several matches `NODE_AMBIGUOUS` with the row indices. `fx_table(action="rows")` reads rows with `where`, `cells`, `from`/`to` and `limit`; a `snapshot` and a later `diff` show what an action changed. Cells are the text the user sees: a cell factory that shows a status enum as "Aborted" or a date in the application's format is applied, also to rows outside the viewport. `raw=true` returns the model values instead; `where` and `row` compare the model values first and the shown text only when no row matches by its model values, so older plans find the same rows; with `raw=true`, `where` compares only the model values. `action="cell"` returns the shown text too, and `fx_select(value=...)` tries the raw row text before the shown one. A snapshot of a table too large to render in time keeps the model values (`raw: true`). `fx_get_node` lists `items`/`selectedRow` as model values. Reading the shown text of a very large table can fail with `TABLE_TOO_SLOW` after 5 s:
 
 ```
 fx_table(selector="orders", action="cell", row="Order=4711", column="State")

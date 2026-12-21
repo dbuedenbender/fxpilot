@@ -48,6 +48,7 @@ final class Codes {
     static final String WINDOW_NOT_FOUND = "WINDOW_NOT_FOUND";
     static final String ITEM_NOT_FOUND = "ITEM_NOT_FOUND";
     static final String ROW_NOT_FOUND = "ROW_NOT_FOUND";
+    static final String TABLE_TOO_SLOW = "TABLE_TOO_SLOW";
     static final String TAB_NOT_FOUND = "TAB_NOT_FOUND";
     static final String MENU_NOT_FOUND = "MENU_NOT_FOUND";
     static final String TREE_ITEM_NOT_FOUND = "TREE_ITEM_NOT_FOUND";

@@ -27,6 +27,7 @@ Every error response carries a stable `code` next to the human-readable message:
 | `NODE_DISABLED` / `NO_CHILDREN` | 409 | Menu item disabled / tree item has no children |
 | `NODE_HIDDEN` | 409 | Node is not visible in the scene graph |
 | `UNSUPPORTED_ACTION` | 400 | Operation is not possible for this control |
+| `TABLE_TOO_SLOW` | 422 | Reading the shown cell text of a table took longer than 5 s; pass `raw=true` or read fewer rows (`from`/`to`/`limit`) |
 | `PROPERTY_NOT_FOUND` | 404 | JavaFX property does not exist |
 | `PROPERTY_NOT_ACCESSIBLE` | 403 | Property getter of a class whose package the app's module does not export to FxPilot |
 | `WINDOW_ACTION_FAILED` | 400 | Window action is not possible (not a Stage) |
@@ -39,6 +40,11 @@ Every error response carries a stable `code` next to the human-readable message:
 | `HOST_REJECTED` / `ORIGIN_REJECTED` | 403 | Request not addressed to `127.0.0.1:<port>`, or sent by a web page (DNS rebinding guard) |
 | `TOOLKIT_NOT_RUNNING` | 503 | JavaFX toolkit is not running yet |
 | `FX_THREAD_TIMEOUT` | 504 | FX thread busy for more than 10 s |
+
+`TOOLKIT_NOT_RUNNING` and `FX_THREAD_TIMEOUT` are typical right after the application starts, while it builds its
+first window or loads its context on the FX thread. `fx_wait_for_window` and `fx_wait_for` count them as "not yet" and
+keep polling until their `timeoutMs`; every other tool fails at once. So after starting an application, call
+`fx_wait_for_window` first (e.g. `timeoutMs=90000`) and only then `fx_health` or other tools.
 | `INVALID_VALUE` | 400 | Also: a boolean parameter that is not `true` or `false` (`checked=yes` is rejected instead of read as `false`) |
 | `ACTION_FAILED` / `INTERNAL_ERROR` | 500 | Handler threw / unexpected error |
 

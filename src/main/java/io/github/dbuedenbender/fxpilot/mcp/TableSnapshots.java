@@ -44,25 +44,53 @@ final class TableSnapshots {
     static final class Snapshot {
         final List<String> columns;
         final List<List<String>> cells;
+        /** Model values instead of the shown text; a diff reads the table the same way. */
+        final boolean raw;
 
         Snapshot(List<String> columns, List<List<String>> cells) {
+            this(columns, cells, false);
+        }
+
+        Snapshot(List<String> columns, List<List<String>> cells, boolean raw) {
             this.columns = columns;
             this.cells = cells;
+            this.raw = raw;
         }
     }
 
-    /** action=rows with snapshot=<name>: reads the rows like rows, keeps their cells and answers as usual. */
+    /**
+     * action=rows with snapshot=<name>: reads the rows like rows, keeps their cells and answers as usual. When the
+     * shown text of a large table takes too long to read (TABLE_TOO_SLOW), the snapshot keeps the model values
+     * instead and says so ({@code raw=true} and a warning); the later diff then compares model values as well.
+     */
     static Map<String, Object> snapshot(Map<String, Object> a, String base) throws Exception {
-        Map<String, Object> result = readCells(a, base);
+        boolean raw = Boolean.TRUE.equals(a.get("raw"));
+        boolean fellBack = false;
+        Map<String, Object> result;
+        try {
+            result = readCells(a, raw, base);
+        } catch (HttpFailure e) {
+            if (raw || !"TABLE_TOO_SLOW".equals(e.code)) {
+                throw e;
+            }
+            raw = true;
+            fellBack = true;
+            result = readCells(a, true, base);
+        }
         if (Boolean.TRUE.equals(result.get("isError"))) {
             return result;
         }
         Map<String, Object> rows = parse(result);
-        SNAPSHOTS.put(key(a, base), new Snapshot(strings(rows.get("columns")), cellRows(rows.get("cells"))));
+        SNAPSHOTS.put(key(a, base), new Snapshot(strings(rows.get("columns")), cellRows(rows.get("cells")), raw));
         if (!Boolean.TRUE.equals(a.get("cells"))) {
             rows.remove("cells");
         }
         rows.put("snapshot", snapshotName(a));
+        if (fellBack) {
+            rows.put("raw", true);
+            rows.put("warning", "the table is too large to read the shown text in time: rows and snapshot hold the"
+                    + " model values, and the diff compares model values");
+        }
         return Results.text(Json.write(rows));
     }
 
@@ -76,12 +104,13 @@ final class TableSnapshots {
             throw new ToolError("No snapshot '" + snapshotName(a) + "'; call fx_table action=rows snapshot="
                     + snapshotName(a) + " first");
         }
-        Map<String, Object> result = readCells(a, base);
+        // the same reading as the snapshot: shown text or model values, never one compared with the other
+        Map<String, Object> result = readCells(a, before.raw, base);
         if (Boolean.TRUE.equals(result.get("isError"))) {
             return result;
         }
         Map<String, Object> rows = parse(result);
-        Snapshot after = new Snapshot(strings(rows.get("columns")), cellRows(rows.get("cells")));
+        Snapshot after = new Snapshot(strings(rows.get("columns")), cellRows(rows.get("cells")), before.raw);
         Map<String, Object> out = compare(before, after, Results.str(a.get("key")), snapshotName(a));
         if (Boolean.FALSE.equals(rows.get("complete"))) {
             out.put("warning", "only rows " + rows.get("from") + ".." + rows.get("to") + " of " + rows.get("rowCount")
@@ -196,8 +225,9 @@ final class TableSnapshots {
     }
 
     /** The whole table (up to MAX_ROWS) with cells; from/to/where would make the comparison meaningless. */
-    private static Map<String, Object> readCells(Map<String, Object> a, String base) throws Exception {
+    private static Map<String, Object> readCells(Map<String, Object> a, boolean raw, String base) throws Exception {
         Map<String, Object> args = ToolHandlers.pick(a, "selector", "within", "nth", "port");
+        args.put("raw", raw);
         args.put("cells", true);
         args.put("limit", MAX_ROWS);
         return ToolHandlers.exec("tableRows", args, base);

@@ -131,7 +131,8 @@ final class Selectors {
     /**
      * All matches in scene order. For CSS selectors the node that {@link Node#lookup(String)} returns
      * comes first, so {@link #find} picks the same node as before. For {@code text=} and {@code text*=<part>}
-     * visible nodes come first; hidden duplicates are only used when nothing is visible. {@code within}
+     * visible nodes come first; hidden duplicates are only used when nothing is visible. While a modal dialog is
+     * open, matches in the windows it blocks come last (see {@link #reachableFirst}). {@code within}
      * limits the search to the subtree of its own first match.
      */
     static List<Node> findAll(String selector, String within) {
@@ -213,7 +214,93 @@ final class Selectors {
                 }
             }
         }
-        return byText || byAccessible || byLabel ? SelectorSearch.preferVisible(result) : result;
+        return reachableFirst(byText || byAccessible || byLabel ? SelectorSearch.preferVisible(result) : result);
+    }
+
+    /**
+     * Puts the matches a user can reach first: while a modal dialog is open, nodes in the windows it blocks come
+     * after the nodes of the dialog (and of the windows it owns), each group in its previous order. Without a modal
+     * dialog the order is unchanged.
+     */
+    static List<Node> reachableFirst(List<Node> nodes) {
+        if (nodes.size() < 2) {
+            return nodes;
+        }
+        Stage modal = activeModal();
+        if (modal == null) {
+            return nodes;
+        }
+        List<Node> reachable = new ArrayList<>(nodes.size());
+        List<Node> blocked = new ArrayList<>();
+        for (Node n : nodes) {
+            Window w = n.getScene() == null ? null : n.getScene().getWindow();
+            (blockedBy(w, modal) == null ? reachable : blocked).add(n);
+        }
+        reachable.addAll(blocked);
+        return reachable;
+    }
+
+    /** The modal dialog that blocks user input to the node's window, or {@code null} when a user can reach it. */
+    static Stage blockingModal(Node node) {
+        Window w = node.getScene() == null ? null : node.getScene().getWindow();
+        return blockedBy(w, activeModal());
+    }
+
+    /**
+     * The modal dialog a user works with now, or {@code null}: the newest showing modal stage that does not own
+     * another showing modal stage (a dialog opened from a dialog blocks its owner).
+     */
+    static Stage activeModal() {
+        List<Stage> modals = new ArrayList<>();
+        for (Window w : windows()) {
+            if (w instanceof Stage && ((Stage) w).getModality() != javafx.stage.Modality.NONE) {
+                modals.add((Stage) w);
+            }
+        }
+        for (int i = modals.size() - 1; i >= 0; i--) {
+            Stage candidate = modals.get(i);
+            boolean ownsAnother = false;
+            for (Stage other : modals) {
+                if (other != candidate && isOwnedBy(other, candidate)) {
+                    ownsAnother = true;
+                    break;
+                }
+            }
+            if (!ownsAnother) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /** The modal dialog that blocks the window, or {@code null}. A window-modal dialog blocks only its owners. */
+    static Stage blockedBy(Window window, Stage modal) {
+        if (modal == null || window == null || window == modal || isOwnedBy(window, modal)) {
+            return null;
+        }
+        if (modal.getModality() == javafx.stage.Modality.WINDOW_MODAL) {
+            return isOwnedBy(modal, window) ? modal : null;
+        }
+        return modal;
+    }
+
+    private static boolean isOwnedBy(Window window, Window owner) {
+        for (Window w = ownerOf(window); w != null; w = ownerOf(w)) {
+            if (w == owner) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Window ownerOf(Window window) {
+        if (window instanceof Stage) {
+            return ((Stage) window).getOwner();
+        }
+        if (window instanceof javafx.stage.PopupWindow) {
+            return ((javafx.stage.PopupWindow) window).getOwnerWindow();
+        }
+        return null;
     }
 
     static List<Node> findAll(String selector) {

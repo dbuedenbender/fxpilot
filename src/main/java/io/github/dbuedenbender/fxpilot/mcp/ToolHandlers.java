@@ -270,8 +270,19 @@ final class ToolHandlers {
         long end = System.currentTimeMillis() + Math.max(0, timeout);
         String last = "";
         while (true) {
-            last = EndpointClient.get("/windows", a, base);
-            Object parsed = Json.parse(last);
+            Object parsed = null;
+            try {
+                last = EndpointClient.get("/windows", a, base);
+                parsed = Json.parse(last);
+            } catch (java.io.IOException e) {
+                // the app is still starting: keep waiting until the timeout
+                last = "app not reachable at " + base + " (" + e.getMessage() + ")";
+            } catch (HttpFailure e) {
+                if (!fxThreadBusy(e)) {
+                    throw e;
+                }
+                last = e.getMessage();
+            }
             if (parsed instanceof List) {
                 for (Object item : (List<?>) parsed) {
                     Map<String, Object> window = Results.asMap(item);
@@ -360,6 +371,11 @@ final class ToolHandlers {
                 problems = Assertions.evaluate(a).problems;
             } catch (java.io.IOException e) {
                 problems = List.of("app not reachable at " + base + " (" + e.getMessage() + ")");
+            } catch (HttpFailure e) {
+                if (!fxThreadBusy(e)) {
+                    throw e;
+                }
+                problems = List.of(e.getMessage());
             }
             if (problems.isEmpty()) {
                 return Results.text("PASS " + a.get("selector") + " after " + (System.currentTimeMillis() - started) + " ms");
@@ -370,6 +386,15 @@ final class ToolHandlers {
             Thread.sleep(200);
         }
         return Results.toolError("Timeout after " + timeout + " ms: " + String.join("; ", problems));
+    }
+
+    /**
+     * True when the app is still starting: the JavaFX toolkit is not running yet, or a single endpoint request timed
+     * out because the FX thread was busy (e.g. while the app loads its context on the FX thread). A wait treats that
+     * as "not yet" and polls again until its own timeout.
+     */
+    static boolean fxThreadBusy(HttpFailure e) {
+        return "FX_THREAD_TIMEOUT".equals(e.code) || "TOOLKIT_NOT_RUNNING".equals(e.code);
     }
 
     static Map<String, Object> pick(Map<String, Object> a, String... keys) {

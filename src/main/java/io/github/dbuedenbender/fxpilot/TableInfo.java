@@ -93,7 +93,12 @@ final class TableInfo {
         }
     }
 
-    /** Row as "cell | cell | cell", which is also what fx_select matches against. */
+    /** Row as the user sees it, "cell | cell | cell"; fx_select matches it (and the raw {@link #rowText}). */
+    static String shownRowText(TableGrid.Grid grid, int row) {
+        return String.join(" | ", grid.cells(row));
+    }
+
+    /** Row of model values as "cell | cell | cell"; fx_select still matches it, so older plans keep working. */
     static String rowText(TableView<?> table, int row) {
         StringBuilder sb = new StringBuilder();
         for (TableColumn<?, ?> c : leafColumns(table.getColumns())) {

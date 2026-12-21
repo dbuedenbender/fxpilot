@@ -20,6 +20,7 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBoxBase;
+import javafx.scene.control.Control;
 import javafx.scene.control.MultipleSelectionModel;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
@@ -42,7 +43,6 @@ import static io.github.dbuedenbender.fxpilot.TableGrid.Grid;
 import static io.github.dbuedenbender.fxpilot.TableGrid.columnTexts;
 import static io.github.dbuedenbender.fxpilot.TableGrid.conditions;
 import static io.github.dbuedenbender.fxpilot.TableGrid.grid;
-import static io.github.dbuedenbender.fxpilot.TableGrid.matches;
 import static io.github.dbuedenbender.fxpilot.TableGrid.row;
 
 /**
@@ -60,11 +60,15 @@ final class TableOps {
     /**
      * Rows of a TableView or TreeTableView (visible rows of the expanded tree) as text: {@code rows} as
      * "cell | cell", with {@code cells=true} also the cells per row, and with {@code where=Column=Value[;...]} the
-     * indices of the matching rows. {@code from}, {@code to} and {@code limit} (default 1000, at most 5000) page
-     * through large tables. Reads the model, so rows outside the viewport are included.
+     * indices of the matching rows of the whole table. {@code from}, {@code to} and {@code limit} (default 1000, at
+     * most 5000) page through large tables; they limit the returned rows, not the {@code where} search. Rows
+     * outside the viewport are included. A cell is the text the user sees (formatted by the cell factory);
+     * {@code raw=true} returns the values of the cell value factories instead. {@code where} matches the raw values and, only if none
+     * matches (and not with {@code raw=true}), the shown text; see {@link TableGrid#find}.
      */
     static Map<String, Object> tableRows(Map<String, String> p) {
         boolean withCells = Params.bool(p, "cells");
+        boolean raw = Params.bool(p, "raw");
         int limit = Params.clamped(p, "limit", 1000, 1, MAX_ROWS);
         return FxThread.query(() -> {
             Grid grid = grid(Params.node(p));
@@ -75,17 +79,15 @@ final class TableOps {
             to = Math.min(to, from + limit - 1);
             List<String> rows = new ArrayList<>();
             List<List<String>> cells = new ArrayList<>();
-            List<Integer> matches = new ArrayList<>();
             for (int r = from; r <= to; r++) {
-                List<String> texts = grid.cells(r);
+                List<String> texts = raw ? grid.raws(r) : grid.cells(r);
                 rows.add(String.join(" | ", texts));
                 if (withCells) {
                     cells.add(texts);
                 }
-                if (where != null && matches(grid, r, where)) {
-                    matches.add(r);
-                }
             }
+            // where searches the whole table, not only the requested page: from/to/limit page the returned rows
+            List<Integer> matches = where == null ? List.of() : TableGrid.find(grid, where, raw);
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("columns", grid.columns());
             m.put("rowCount", count);
@@ -109,7 +111,12 @@ final class TableOps {
      * inserts rows. No match is ROW_NOT_FOUND, several matches NODE_AMBIGUOUS with their indices.
      */
 
+    /**
+     * One cell: {@code value} is the text the cell shows (formatted by the cell factory), with {@code raw=true}
+     * the value of the cell value factory.
+     */
     static Map<String, Object> tableCell(Map<String, String> p) {
+        boolean raw = Params.bool(p, "raw");
         return FxThread.query(() -> {
             Node node = Params.node(p);
             int row = row(node, p);
@@ -124,7 +131,7 @@ final class TableOps {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("row", row);
                 m.put("column", col.getText());
-                m.put("value", col.getCellData(row));
+                m.put("value", raw ? col.getCellData(row) : shownCell(table, col, row));
                 return m;
             }
             if (node instanceof TreeTableView) {
@@ -135,7 +142,8 @@ final class TableOps {
                             + table.getExpandedItemCount() + " visible rows)");
                 }
                 // read the cell itself; splitting the row text breaks on cells that contain " | "
-                Object value = TableInfo.treeTableCellValue(col, table, table.getTreeItem(row));
+                Object value = raw ? TableInfo.treeTableCellValue(col, table, table.getTreeItem(row))
+                        : shownCell(table, col, row);
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("row", row);
                 m.put("column", col.getText());
@@ -144,6 +152,23 @@ final class TableOps {
             }
             throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, Selectors.typeName(node) + " is not a TableView/TreeTableView");
         });
+    }
+
+    /** Shown text of one cell; {@code null} for an empty cell whose value is null, as the raw read answers. */
+    private static String shownCell(Control table, TableColumnBase<?, ?> col, int row) {
+        List<? extends TableColumnBase<?, ?>> leaves = table instanceof TableView
+                ? TableInfo.leafColumns(((TableView<?>) table).getColumns())
+                : TableInfo.leafColumns(((TreeTableView<?>) table).getColumns());
+        Object value = col instanceof TableColumn ? ((TableColumn<?, ?>) col).getCellData(row)
+                : TableInfo.treeTableCellValue((TreeTableColumn<?, ?>) col, (TreeTableView<?>) table,
+                        ((TreeTableView<?>) table).getTreeItem(row));
+        int column = leaves.indexOf(col);
+        if (column < 0) {
+            // a group header column shows no cells of its own: its value, as before
+            return value == null ? null : String.valueOf(value);
+        }
+        String text = grid(table).cell(row, column);
+        return text.isEmpty() && value == null ? null : text;
     }
 
     static void tableEdit(Node node, Map<String, String> p) {
@@ -155,7 +180,7 @@ final class TableOps {
             TableView<?> table = (TableView<?>) node;
             TableColumn<?, ?> col = tableColumn(table, column);
             requireRow(node, row);
-            table.getSelectionModel().select(row);
+            table.getSelectionModel().clearAndSelect(row);
             table.scrollTo(row);
             table.edit(row, (TableColumn) col);
             return;
@@ -164,7 +189,7 @@ final class TableOps {
             TreeTableView<?> table = (TreeTableView<?>) node;
             TreeTableColumn<?, ?> col = treeTableColumn(table, column);
             requireRow(node, row);
-            table.getSelectionModel().select(row);
+            table.getSelectionModel().clearAndSelect(row);
             table.scrollTo(row);
             table.edit(row, (TreeTableColumn) col);
             return;

@@ -55,6 +55,7 @@ final class TreeSelection {
             if (item == null) {
                 throw new FxPilotException(404, Codes.ITEM_NOT_FOUND, "Item not found. Available: " + TableInfo.items(list.getItems()));
             }
+            list.getSelectionModel().clearSelection();
             list.getSelectionModel().select(item);
             list.scrollTo(item);
         } else if (node instanceof TableView) {
@@ -84,24 +85,47 @@ final class TreeSelection {
         if (index != null && !index.isBlank()) {
             row = Integer.parseInt(index.trim());
         } else if (value != null) {
-            for (int i = 0; i < TableInfo.size(table.getItems()); i++) {
-                if (TableInfo.rowText(table, i).equals(value)) {
-                    row = i;
-                    break;
-                }
-            }
-            for (int i = 0; row < 0 && i < TableInfo.size(table.getItems()); i++) {
-                if (TableInfo.rowText(table, i).contains(value)) {
-                    row = i;
-                }
-            }
+            int rows = TableInfo.size(table.getItems());
+            row = matchRow(rows, value, i -> TableInfo.rowText(table, i), TableGrid.grid(table));
         }
         if (row < 0 || row >= TableInfo.size(table.getItems())) {
             throw new FxPilotException(404, Codes.ROW_NOT_FOUND, "Row not found (" + TableInfo.size(table.getItems())
                     + " rows). Pass index or the pipe-separated row text, see fx_get_node.");
         }
-        table.getSelectionModel().select(row);
+        table.getSelectionModel().clearAndSelect(row);
         table.scrollTo(row);
+    }
+
+    /**
+     * Row whose text is {@code value}: first the raw row text as before (equal, then containing), so an existing
+     * plan selects the same row and no cell is rendered; only when no raw row text matches, the text the user sees
+     * (equal, then containing), rendered once per row. -1 if nothing matches.
+     */
+    private static int matchRow(int rows, String value, java.util.function.IntFunction<String> rawText, TableGrid.Grid grid) {
+        for (int i = 0; i < rows; i++) {
+            if (rawText.apply(i).equals(value)) {
+                return i;
+            }
+        }
+        for (int i = 0; i < rows; i++) {
+            if (rawText.apply(i).contains(value)) {
+                return i;
+            }
+        }
+        List<String> shown = new ArrayList<>();
+        for (int i = 0; i < rows; i++) {
+            String text = TableInfo.shownRowText(grid, i);
+            if (text.equals(value)) {
+                return i;
+            }
+            shown.add(text);
+        }
+        for (int i = 0; i < rows; i++) {
+            if (shown.get(i).contains(value)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -132,6 +156,7 @@ final class TreeSelection {
                     + tree.getExpandedItemCount() + " visible rows). Pass index or the item text, see fx_get_node.");
         }
         expandParents(hit);
+        ((TreeView) tree).getSelectionModel().clearSelection();
         ((TreeView) tree).getSelectionModel().select((TreeItem) hit);
     }
 
@@ -149,16 +174,7 @@ final class TreeSelection {
         if (index != null && !index.isBlank()) {
             row = Integer.parseInt(index.trim());
         } else if (value != null) {
-            for (int i = 0; i < rows && row < 0; i++) {
-                if (TableInfo.treeTableRowText(table, i).equals(value)) {
-                    row = i;
-                }
-            }
-            for (int i = 0; i < rows && row < 0; i++) {
-                if (TableInfo.treeTableRowText(table, i).contains(value)) {
-                    row = i;
-                }
-            }
+            row = matchRow(rows, value, i -> TableInfo.treeTableRowText(table, i), TableGrid.grid(table));
             if (row < 0) {
                 TreeItem<?> item = findTreeTableItem(table, value);
                 if (item != null) {
@@ -171,7 +187,7 @@ final class TreeSelection {
             throw new FxPilotException(404, Codes.ROW_NOT_FOUND, "Row not found (" + table.getExpandedItemCount()
                     + " visible rows). Pass index or row text, or expand the branch first, see fx_get_node.");
         }
-        table.getSelectionModel().select(row);
+        table.getSelectionModel().clearAndSelect(row);
         table.scrollTo(row);
     }
 

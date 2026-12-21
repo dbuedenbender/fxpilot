@@ -1,5 +1,47 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- **`fx_select` replaces the selection of a multi-select table, list or tree.** It added the row or item to what was
+  selected, so after `fx_select` a TableView, ListView, TreeView or TreeTableView with `SelectionMode.MULTIPLE` had
+  two rows selected and the application acted on both. `fx_select` now selects only the given row or item, like a
+  plain click; `fx_selection` stays the tool for selecting several. Starting a cell editor selects only its row.
+- **`fx_table action=rows where=...` searches the whole table.** `matches` held only the matching rows inside the
+  requested page, so with `limit` or `from`/`to` a row outside the page was never found. `from`, `to` and `limit`
+  now page the returned rows only.
+- **`fx_wait_for_window` and `fx_wait_for` keep waiting while the app starts.** `TOOLKIT_NOT_RUNNING` (the JavaFX
+  toolkit is not up yet) or a single request that timed out with `FX_THREAD_TIMEOUT` (e.g. while the app loads its
+  context on the FX thread) ended the wait at once, even with a longer `timeoutMs`. Both now count as "not yet", and
+  `fx_wait_for_window` also keeps waiting while the app is not reachable yet. Other endpoint errors still fail at
+  once. The error code reference now says to call `fx_wait_for_window` first after starting an application.
+- **No `UNAUTHORIZED` right after an application starts.** The endpoint answered requests before it had written its
+  token file, so a request in that moment went out without a token (or with the previous run's) and failed; the wait
+  tools above hit that reliably. The token file is now written before the endpoint answers, and the MCP server reads
+  the token again and repeats a request once when it was rejected with a token that has changed since.
+- **Selectors prefer the open modal dialog.** With a modal dialog open, `text=testFiller` hit the table row in the main
+  window behind it, which a user cannot reach, because that window came first in scene order. Matches in the active
+  modal dialog (and the windows it owns) now come before matches in the windows it blocks. An action on a node behind
+  the dialog still runs, but answers with `blockedBy` and a `warning`.
+
+### Changed
+
+- **`fx_table action=rows` returns the text the cells show.** It returned the model values (`UNFINISHED` where the
+  table shows "Aborted", `2026-09-08T12:43:48.140+02:00` where it shows "2026-09-08 12:43:48"), so `where` with the
+  visible text found nothing. Cells now run through the column's cell factory, also for rows outside the viewport.
+  `raw=true` returns the model values as before. `where` and `row=Column=Value` compare the model values first, as
+  before, so existing plans find the same rows at the same cost and no lookup becomes ambiguous; only when no row
+  matches by its model values is the shown text compared. `fx_select value=...` does the same with the row text. A
+  cell that shows only a graphic (check box, icon) still reports its value. `fx_table action=cell` returns the shown
+  text as well (`raw=true` for the value). Recorded table steps (`source="user"`) keep naming rows by model values. A
+  snapshot of a table too large to render in time keeps the model values (`raw: true` and a warning), and its diff
+  compares model values. The `items` and `selectedRow` of `fx_get_node` and of action results stay model values, so no
+  action runs the application's cell factories. The text is rendered off screen by a non-editable cell that is
+  attached to the table only while it renders one row: reading a row that is being edited fires no edit events. A cell
+  that fails for one item shows that item's raw value; rendering longer than 5 s fails with the new code
+  `TABLE_TOO_SLOW`. With `raw=true`, `where` compares only the model values and renders nothing.
+
 ## [1.3.0] - 2026-12-20
 
 Distribution and hardening release. Easier installation with Claude and other MCP clients, macOS CI, stricter

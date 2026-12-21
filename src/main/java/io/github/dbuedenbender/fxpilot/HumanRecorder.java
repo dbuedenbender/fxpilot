@@ -1660,11 +1660,15 @@ final class HumanRecorder {
         }
     }
 
-    /** Content condition "Column=Value" when a cell uniquely identifies the row, else the row index. */
+    /**
+     * Content condition "Column=Value" when a cell uniquely identifies the row, else the row index. It uses the model
+     * values: they cost no rendering (a click must not wait for the cell factories of a large table), and a replay
+     * compares model values first, so the condition finds the same row.
+     */
     private Object tableRowArg(Node table, int row) {
         TableGrid.Grid grid = TableGrid.grid(table);
         List<String> columns = grid.columns();
-        List<String> cells = grid.cells(row);
+        List<String> cells = grid.raws(row);
         for (int i = 0; i < columns.size() && i < cells.size(); i++) {
             String column = columns.get(i);
             String value = safe(cells.get(i)).trim();
@@ -1674,7 +1678,7 @@ final class HumanRecorder {
             }
             int matches = 0;
             for (int r = 0; r < grid.rowCount(); r++) {
-                if (safe(grid.cell(r, i)).trim().equals(value)) {
+                if (safe(grid.raw(r, i)).trim().equals(value)) {
                     matches++;
                 }
             }
@@ -1712,7 +1716,7 @@ final class HumanRecorder {
         for (String condition : conditions) {
             int eq = condition.indexOf('=');
             int columnIndex = columns.indexOf(condition.substring(0, eq));
-            if (columnIndex < 0 || !safe(grid.cell(row, columnIndex)).trim()
+            if (columnIndex < 0 || !safe(grid.raw(row, columnIndex)).trim()
                     .equals(condition.substring(eq + 1))) {
                 return false;
             }

@@ -151,7 +151,8 @@ public final class FxPilotServer {
             DenyList.setDenyPatterns(parsePatterns(config("fxpilot.deny", "FXPILOT_DENY")));
             String dangerous = config("fxpilot.dangerous", "FXPILOT_DANGEROUS");
             Policy.setDangerousAllowed(dangerous == null || dangerous.isBlank() || Boolean.parseBoolean(dangerous.trim()));
-            instance.startAsDaemon();
+            // HttpServer.create has bound the port already; the token file is written before start(), so no
+            // request is answered while a client can still find no (or the previous run's) token file
             int bound = instance.server.getAddress().getPort();
             if (instance.tokenFile) {
                 System.err.println("[fxpilot] token written to " + TokenFile.write(bound, instance.token));
@@ -162,6 +163,7 @@ public final class FxPilotServer {
                 Runtime.getRuntime().addShutdownHook(cleanup);
                 instance.tokenCleanup = cleanup;
             }
+            instance.startAsDaemon();
             instance.warnIfOpen();
             System.err.println("[fxpilot] listening on http://127.0.0.1:" + bound);
         } catch (IOException | RuntimeException e) {

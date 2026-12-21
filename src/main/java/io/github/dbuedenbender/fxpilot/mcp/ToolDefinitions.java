@@ -456,8 +456,10 @@ final class ToolDefinitions {
                 "modifiers", "string", "click: CTRL, SHIFT, ALT, META (comma separated)",
                 "buttonIndex", "integer", "lookup: index of the button in the cell editor (default 0)",
                 "order", "string", "ASCENDING or DESCENDING",
-                "where", "string", "rows: report the indices of rows matching Column=Value[;Column=Value] as 'matches'",
+                "where", "string", "rows: report the indices of rows matching Column=Value[;Column=Value] as 'matches' "
+                        + "(the raw value; if no row has it, the shown text)",
                 "cells", "boolean", "rows: also return the cells of each row as a list",
+                "raw", "boolean", "rows, cell: return the model values instead of the text the cells show",
                 "from", "integer", "rows: first row index (default 0)",
                 "to", "integer", "rows: last row index",
                 "limit", "integer", "rows: maximum rows (default 1000, max 5000)",
