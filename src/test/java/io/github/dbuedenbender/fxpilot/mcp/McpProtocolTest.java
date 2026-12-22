@@ -72,6 +72,12 @@ class McpProtocolTest {
             String all = String.valueOf(((Map<?, ?>) FxPilotMcpServer.dispatch("initialize", Map.of()))
                     .get("instructions"));
             assertFalse(all.contains("FXPILOT_TOOLS=all"), "the all profile offers every tool, so no note is needed");
+            ToolCatalog.configureDefault(true);
+            String byDefault = String.valueOf(((Map<?, ?>) FxPilotMcpServer.dispatch("initialize", Map.of()))
+                    .get("instructions"));
+            assertTrue(byDefault.contains("offers the core tool profile"), byDefault);
+            assertTrue(byDefault.contains("FXPILOT_TOOLS=standard"), byDefault);
+            assertTrue(byDefault.contains("still run when called by name"), byDefault);
         } finally {
             ToolCatalog.configure(ToolCatalog.Profile.STANDARD, true);
         }

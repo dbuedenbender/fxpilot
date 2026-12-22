@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Default tool profile: `tools/list` offers the 17 `core` tools when `FXPILOT_TOOLS` is unset** (it offered the
+  44 `standard` tools). Fewer tool definitions cost less context and make the model's choice easier. No tool was
+  removed or renamed, and the explicit profiles are unchanged: `FXPILOT_TOOLS=standard` still lists 44 tools and
+  `FXPILOT_TOOLS=all` 60. With the default, the `standard` tools are only unlisted: they still run when a client
+  calls them by name, inside `fx_batch`/`fx_retry` and as steps of a replayed plan, so existing plans replay
+  unchanged with `java -jar fxpilot.jar --replay`. **To have the agent record and replay plans or use the table,
+  tree, tab, menu, window and scroll tools, set `FXPILOT_TOOLS=standard`.** An explicit `FXPILOT_TOOLS=core` stays
+  strict and rejects `standard` tools in calls and plans. The Claude Desktop extension and the Claude Code plugin
+  no longer prefill `standard`; leave the setting empty for the new default. The remote SSH wrapper keeps its
+  explicit `standard` default. The MCP instructions name the tools a `core` session hides.
+
+### Security
+
+- CodeQL code scanning for the Java sources on pushes, pull requests and weekly, and a dependency review that fails
+  pull requests adding dependencies with high-severity advisories.
+
 ### Fixed
 
 - **`fx_select` replaces the selection of a multi-select table, list or tree.** It added the row or item to what was

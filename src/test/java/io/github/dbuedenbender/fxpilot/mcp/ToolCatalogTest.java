@@ -132,26 +132,53 @@ class ToolCatalogTest {
 
     @Test
     void parsesProfileNames() {
-        assertEquals(Profile.STANDARD, ToolCatalog.parseProfile(null));
-        assertEquals(Profile.STANDARD, ToolCatalog.parseProfile("  "));
+        assertEquals(Profile.CORE, ToolCatalog.parseProfile(null), "unset lists the core tools");
+        assertEquals(Profile.CORE, ToolCatalog.parseProfile("  "));
         assertEquals(Profile.CORE, ToolCatalog.parseProfile(" core "));
         assertEquals(Profile.STANDARD, ToolCatalog.parseProfile("Standard"));
         assertEquals(Profile.ALL, ToolCatalog.parseProfile("all"));
-        assertEquals(Profile.STANDARD, ToolCatalog.parseProfile("everything"));
+        assertEquals(Profile.CORE, ToolCatalog.parseProfile("everything"), "unknown values fall back to the default");
     }
 
     @Test
-    void theDefaultProfileCoversEverydayWorkAndLeavesTheRestOptIn() {
-        ToolCatalog.configure(ToolCatalog.parseProfile(null), true);
+    void profileSizesAreStable() {
+        // tools/list sizes that README, docs/tools.md and the Glama listing state: unset -> 17, standard -> 44, all -> 60
+        ToolCatalog.configureDefault(true);
+        assertEquals(17, listedNames().size(), "FXPILOT_TOOLS unset");
+        ToolCatalog.configure(ToolCatalog.parseProfile("core"), true);
+        assertEquals(17, listedNames().size(), "FXPILOT_TOOLS=core");
+        ToolCatalog.configure(ToolCatalog.parseProfile("standard"), true);
+        assertEquals(44, listedNames().size(), "FXPILOT_TOOLS=standard");
+        ToolCatalog.configure(ToolCatalog.parseProfile("all"), true);
+        assertEquals(60, listedNames().size(), "FXPILOT_TOOLS=all");
+    }
+
+    @Test
+    void theDefaultProfileListsCoreToolsAndLeavesTheRestOptIn() {
+        ToolCatalog.configureDefault(true);
         Set<String> names = listedNames();
-        assertTrue(names.containsAll(Set.of("fx_health", "fx_list_windows", "fx_get_view", "fx_find", "fx_click",
-                "fx_set_text", "fx_type", "fx_press_key", "fx_select", "fx_set_value", "fx_assert", "fx_wait_for",
-                "fx_screenshot", "fx_screenshot_diff", "fx_batch", "fx_record_start", "fx_record_stop",
-                "fx_record_pause", "fx_record_resume", "fx_record_discard", "fx_replay",
-                "fx_exec")), "default profile is missing everyday tools: " + names);
+        assertTrue(names.containsAll(Set.of("fx_health", "fx_list_windows", "fx_get_view", "fx_get_node", "fx_find",
+                "fx_click", "fx_set_text", "fx_type", "fx_press_key", "fx_select", "fx_set_value", "fx_set_checked",
+                "fx_assert", "fx_wait_for", "fx_screenshot", "fx_batch", "fx_exec")),
+                "default profile is missing everyday tools: " + names);
+        assertFalse(names.contains("fx_record_start"), "record/replay is listed with FXPILOT_TOOLS=standard");
         assertFalse(names.contains("fx_robot_click"), "robot tools stay opt-in with FXPILOT_TOOLS=all");
         assertFalse(names.contains("fx_web"), "the extended tools stay opt-in");
-        assertTrue(names.size() < ToolCatalog.entries().size());
+        assertTrue(ToolCatalog.isDefaultProfile());
+    }
+
+    @Test
+    void theDefaultProfileKeepsStandardToolsCallableForClientsAndReplayPlans() throws Exception {
+        ToolCatalog.configureDefault(true);
+        for (ToolCatalog.Entry e : ToolCatalog.entries()) {
+            assertEquals(e.profile != Profile.ALL, ToolCatalog.enabled(e), e.name + " callable with FXPILOT_TOOLS unset");
+        }
+        Map<String, Object> hidden = ToolCatalog.callTool("fx_web", Map.of("selector", "x", "action", "html"));
+        assertEquals(true, hidden.get("isError"));
+        assertTrue(Results.textOf(hidden).contains("FXPILOT_TOOLS is unset"), Results.textOf(hidden));
+        ToolCatalog.configure(ToolCatalog.parseProfile("core"), true);
+        assertFalse(ToolCatalog.isDefaultProfile());
+        assertFalse(ToolCatalog.enabled(ToolCatalog.entry("fx_table")), "an explicit core profile stays strict");
     }
 
     @Test

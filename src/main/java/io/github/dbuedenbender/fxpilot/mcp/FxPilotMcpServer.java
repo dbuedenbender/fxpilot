@@ -36,7 +36,7 @@ import java.util.function.BooleanSupplier;
  *
  * <p>Environment: FXPILOT_URL (default http://127.0.0.1:8765), FXPILOT_TOKEN (optional; without it the
  * token file of an endpoint started with {@code token=auto} is used), FXPILOT_TOOLS
- * ({@code core|standard|all}, default {@code standard}) and FXPILOT_DANGEROUS ({@code false} hides fx_web, fx_property
+ * ({@code core|standard|all}; unset lists core and keeps standard tools callable) and FXPILOT_DANGEROUS ({@code false} hides fx_web, fx_property
  * and fx_image). Every tool also accepts an optional "port" argument to address another app on 127.0.0.1.
  */
 public final class FxPilotMcpServer {

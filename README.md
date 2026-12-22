@@ -35,6 +35,10 @@ install guide for Claude. The app still needs the endpoint:
 `-javaagent:fxpilot.jar=port=8765` or the Maven dependency with `FxPilotServer.startIfEnabled()` and
 `-Dfxpilot.port=8765`. Then ask Claude to call `fx_health` and `fx_get_view`.
 
+By default the MCP server lists the 17 `core` tools (read, click, type, select, wait, assert, screenshot, `fx_batch`,
+`fx_exec`). Set `FXPILOT_TOOLS=standard` (44 tools) for record/replay and the table, tree, menu and window tools, or
+`FXPILOT_TOOLS=all` (60 tools) for everything; see [Tool profiles](docs/tools.md#tool-profiles).
+
 The plugin is discoverable as `io.github.dbuedenbender/fxpilot` in the official MCP Registry. Details, safety
 settings and troubleshooting: [`docs/use-with-claude.md`](docs/use-with-claude.md) and the
 [Claude setup page](https://dbuedenbender.github.io/fxpilot/claude/).

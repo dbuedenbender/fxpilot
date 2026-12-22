@@ -36,10 +36,9 @@
         },
         {
           "name": "FXPILOT_TOOLS",
-          "description": "Tool profile: core, standard or all",
+          "description": "Tool profile: core, standard or all. Unset lists the 17 core tools and keeps standard tools callable by name and in replay plans; standard lists 44 tools (record/replay, tables, menus, windows), all 60",
           "isRequired": false,
-          "format": "string",
-          "default": "standard"
+          "format": "string"
         }
       ]
     }

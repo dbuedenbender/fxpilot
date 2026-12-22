@@ -51,7 +51,7 @@ Defaults in 1.x:
 | endpoint token | `auto` (random per start, passed through the per-user token file) | keep the default; use a static secret where needed and `token=none` only on a single-user machine |
 | `fxpilot.readonly` | `false` | `true` for inspection-only sessions |
 | `fxpilot.dangerous` | `true` (opt-in in 2.0) | `false` unless the session needs it |
-| `FXPILOT_TOOLS` | `standard` | `core` for small or less trusted clients; `all` only when a session needs the robot, clipboard, canvas, WebView, chart, media or property tools |
+| `FXPILOT_TOOLS` | unset (`core` listed, `standard` callable) | explicit `core` for small or less trusted clients, which also rejects `standard` tools in calls and plans; `all` only when a session needs the robot, clipboard, canvas, WebView, chart, media or property tools |
 | `FXPILOT_DANGEROUS` | `true` | `false` when replaying plans from elsewhere |
 | `FXPILOT_EXEC` | `true` (opt-in in 2.0) | `false` when the tool profile should be the limit |
 | `fxpilot.auditFile` | unset | set it where actions on the app must be traceable |

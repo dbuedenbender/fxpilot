@@ -28,7 +28,7 @@ MCP server (`java -jar fxpilot.jar`):
 | `FXPILOT_URL` | Default endpoint, `http://127.0.0.1:8765` |
 | `FXPILOT_TOKEN` | Static token for the endpoint in `FXPILOT_URL` (`token=<secret>`). Endpoints started with the default `token=auto` need no variable: the MCP server reads their token file. The token is never sent to a service the client merely named on another port. |
 | `FXPILOT_TOKEN_DIR` | Directory of the token files, same default as the endpoint |
-| `FXPILOT_TOOLS` | Tool profile: `core`, `standard` or `all` (default `standard`), see [Tool profiles](tools.md#tool-profiles) |
+| `FXPILOT_TOOLS` | Tool profile: `core`, `standard` or `all`. Unset, `tools/list` offers the 17 `core` tools and the `standard` tools still run when called by name, in `fx_batch` and in replayed plans. Set `standard` to list record/replay, table, tree, menu and window tools. See [Tool profiles](tools.md#tool-profiles) |
 | `FXPILOT_DANGEROUS` | `false` hides `fx_web`, `fx_property` and `fx_image`, rejects closing windows and tabs, reading the clipboard and dangerous `fx_exec` operations, and lets the MCP server write plans, baselines and reports and read plans and baselines only below its working directory (symbolic links resolved) |
 | `FXPILOT_EXEC` | `false` hides `fx_exec`, so only the tools of the active profile are reachable (on by default in 1.x) |
 | `FXPILOT_JAVA` | Launcher scripts only: the Java 11+ executable that runs the MCP server, when `java` on `PATH` is older |

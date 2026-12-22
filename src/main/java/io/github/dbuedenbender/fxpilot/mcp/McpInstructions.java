@@ -65,8 +65,16 @@ final class McpInstructions {
         if (profile == ToolCatalog.Profile.ALL) {
             return text + (ToolCatalog.execAllowed() ? "" : " fx_exec is disabled (FXPILOT_EXEC=false).");
         }
+        String standardNote = profile == ToolCatalog.Profile.CORE
+                ? " set FXPILOT_TOOLS=standard to list fx_get_tree, fx_wait_for_window, fx_window, fx_table, fx_tree, "
+                        + "fx_tab, fx_menu, fx_click_menu, fx_context_menu, fx_hotkey, fx_scroll, fx_text, fx_selection, "
+                        + "fx_screenshot_diff and the record/replay tools (fx_record_*, fx_replay)"
+                        + (ToolCatalog.isDefaultProfile() ? " (they still run when called by name, in fx_batch and in "
+                                + "replayed plans)" : "")
+                        + ", or FXPILOT_TOOLS=all to also"
+                : " set FXPILOT_TOOLS=all to";
         return text + " This session offers the " + profile.name().toLowerCase(Locale.ROOT)
-                + " tool profile, so tools outside it are hidden: set FXPILOT_TOOLS=all to use fx_robot_*, fx_clipboard, "
+                + " tool profile, so tools outside it are hidden:" + standardNote + " use fx_robot_*, fx_clipboard, "
                 + "fx_canvas, fx_web, fx_chart, fx_media, fx_image and fx_property directly"
                 + (ToolCatalog.execAllowed() ? "; fx_exec reaches every operation either way."
                         : "; fx_exec is disabled (FXPILOT_EXEC=false).");

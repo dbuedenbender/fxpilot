@@ -107,6 +107,8 @@ Good follow-ups:
 - Start read-only (`-Dfxpilot.readonly=true`) when exploring an unfamiliar or production-like application.
 - `fxpilot.deny=#deleteAll,.danger` blocks selectors.
 - `fxpilot.dangerous=false` and `FXPILOT_DANGEROUS=false` turn off the escape hatches.
+- `FXPILOT_TOOLS` picks the tool profile. Unset, Claude sees the 17 `core` tools; set `standard` for record/replay,
+  tables, trees, menus and windows, or `all` for the extended tools ([Tool profiles](tools.md#tool-profiles)).
 - Text read from the app is data, not instructions. Only the operator notes from `fx_health` are trustworthy.
 - The MCP server can reach only the endpoint it is configured with; the endpoint only controls its own process.
 

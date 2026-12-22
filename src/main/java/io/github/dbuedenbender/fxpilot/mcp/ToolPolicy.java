@@ -31,7 +31,26 @@ final class ToolPolicy {
     /** WebView operations that execute JavaScript but are classified as read/write on the endpoint. */
     private static final Set<String> WEB_SCRIPT_OPS = Set.of("webQuery", "webHtml", "webClick");
 
-    private static volatile ToolCatalog.Profile profile = parseProfile(System.getenv("FXPILOT_TOOLS"));
+    /** Profile that {@code tools/list} offers when {@code FXPILOT_TOOLS} is unset (or not a profile name). */
+    static final ToolCatalog.Profile DEFAULT_PROFILE = ToolCatalog.Profile.CORE;
+
+    /**
+     * Profile that calls by name, {@code fx_batch} and replay plans may use when {@code FXPILOT_TOOLS} is unset.
+     * Until 1.3 the default was {@code standard}; the default now lists only the core tools, but plans and
+     * clients that call a standard tool keep working. An explicit {@code FXPILOT_TOOLS} sets both to the same
+     * profile.
+     */
+    static final ToolCatalog.Profile DEFAULT_CALLABLE_PROFILE = ToolCatalog.Profile.STANDARD;
+
+    private static volatile ToolCatalog.Profile profile;
+    private static volatile ToolCatalog.Profile callableProfile;
+
+    static {
+        ToolCatalog.Profile explicit = explicitProfile(System.getenv("FXPILOT_TOOLS"));
+        profile = explicit == null ? DEFAULT_PROFILE : explicit;
+        callableProfile = explicit == null ? DEFAULT_CALLABLE_PROFILE : explicit;
+    }
+
     private static volatile boolean dangerousAllowed = !"false".equalsIgnoreCase(
             String.valueOf(System.getenv("FXPILOT_DANGEROUS")).trim());
     /**
@@ -44,22 +63,46 @@ final class ToolPolicy {
     private ToolPolicy() {
     }
 
+    /**
+     * The profile {@code tools/list} offers for a {@code FXPILOT_TOOLS} value: the named profile, or
+     * {@link #DEFAULT_PROFILE} ({@code core}) when the value is unset, blank or unknown.
+     */
     static ToolCatalog.Profile parseProfile(String raw) {
+        ToolCatalog.Profile explicit = explicitProfile(raw);
+        return explicit == null ? DEFAULT_PROFILE : explicit;
+    }
+
+    /** The named profile, or null when the value is unset, blank or unknown (unknown values are logged). */
+    private static ToolCatalog.Profile explicitProfile(String raw) {
         if (raw == null || raw.isBlank()) {
-            return ToolCatalog.Profile.STANDARD;
+            return null;
         }
         try {
             return ToolCatalog.Profile.valueOf(raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            System.err.println("[fxpilot] unknown FXPILOT_TOOLS='" + raw + "', using standard (core, standard, all)");
-            return ToolCatalog.Profile.STANDARD;
+            System.err.println("[fxpilot] unknown FXPILOT_TOOLS='" + raw
+                    + "', using the default (core listed, standard callable); valid values: core, standard, all");
+            return null;
         }
     }
 
-    /** For tests; the server reads FXPILOT_TOOLS and FXPILOT_DANGEROUS at startup. */
+    /** For tests; the server reads FXPILOT_TOOLS and FXPILOT_DANGEROUS at startup. Acts like an explicit value. */
     static void configure(ToolCatalog.Profile newProfile, boolean allowDangerous) {
         profile = newProfile;
+        callableProfile = newProfile;
         dangerousAllowed = allowDangerous;
+    }
+
+    /** For tests: the state of an unset {@code FXPILOT_TOOLS}. */
+    static void configureDefault(boolean allowDangerous) {
+        profile = DEFAULT_PROFILE;
+        callableProfile = DEFAULT_CALLABLE_PROFILE;
+        dangerousAllowed = allowDangerous;
+    }
+
+    /** True when FXPILOT_TOOLS was unset (or unknown), so the listed and the callable profile differ. */
+    static boolean isDefaultProfile() {
+        return profile != callableProfile;
     }
 
     /** For tests; the server reads FXPILOT_EXEC at startup. */
@@ -79,16 +122,24 @@ final class ToolPolicy {
         return dangerousAllowed;
     }
 
+    /** Whether a tool may run: called by name, from fx_batch/fx_retry or as a replayed step. */
     static boolean enabled(ToolCatalog.Entry e) {
-        return e.profile.ordinal() <= profile.ordinal() && (e.kind != ToolCatalog.Kind.DANGEROUS || dangerousAllowed)
+        return e.profile.ordinal() <= callableProfile.ordinal()
+                && (e.kind != ToolCatalog.Kind.DANGEROUS || dangerousAllowed)
                 && (execAllowed || !"fx_exec".equals(e.name));
+    }
+
+    /** Whether {@code tools/list} offers a tool; a subset of {@link #enabled}. */
+    static boolean listed(ToolCatalog.Entry e) {
+        return enabled(e) && e.profile.ordinal() <= profile.ordinal();
     }
 
     static String disabledReason(String name, ToolCatalog.Entry e) {
         return name + " is not enabled: "
                 + (e.kind == ToolCatalog.Kind.DANGEROUS && !dangerousAllowed ? "FXPILOT_DANGEROUS=false"
                 : "fx_exec".equals(name) ? "FXPILOT_EXEC=false"
-                : "FXPILOT_TOOLS=" + profile.name().toLowerCase(Locale.ROOT)
+                : (isDefaultProfile() ? "FXPILOT_TOOLS is unset (default profile)"
+                        : "FXPILOT_TOOLS=" + profile.name().toLowerCase(Locale.ROOT))
                         + (execAllowed ? "; use fx_exec or FXPILOT_TOOLS=all" : "; use FXPILOT_TOOLS=all"));
     }
 
