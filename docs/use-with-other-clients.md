@@ -148,9 +148,10 @@ a client's custom instructions (for example `.github/copilot-instructions.md` or
 
 ## Too many tools
 
-The default `standard` profile offers 44 tools. If a client caps the number of tools or the model picks the wrong
-ones, set `FXPILOT_TOOLS=core` (17 tools) next to `FXPILOT_URL`. `fx_exec` stays available in every profile, so no
-operation becomes unreachable. See [Tool profiles](tools.md#tool-profiles).
+By default `tools/list` offers the 17 `core` tools, which fits clients that cap the number of tools. Set
+`FXPILOT_TOOLS=standard` (44 tools) next to `FXPILOT_URL` when the agent should record and replay plans or use the
+table, tree, menu and window tools, and `FXPILOT_TOOLS=all` (60 tools) for the extended tools. `fx_exec` stays
+available in every profile, so no operation becomes unreachable. See [Tool profiles](tools.md#tool-profiles).
 
 ## Troubleshooting
 

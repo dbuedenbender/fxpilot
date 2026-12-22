@@ -32,11 +32,15 @@ endpoint; give the user the setup command instead of guessing UI state.
 
 ## Tools
 
-`fx_health`, `fx_list_windows`, `fx_get_view`, `fx_get_tree`, `fx_get_node`, `fx_find`, `fx_click`, `fx_hover`,
-`fx_set_text`, `fx_type`, `fx_press_key`, `fx_select`, `fx_set_checked`, `fx_set_expanded`, `fx_scroll`,
-`fx_table`, `fx_tree`, `fx_tab`, `fx_menu`, `fx_context_menu`, `fx_window`, `fx_wait_for`, `fx_assert`,
-`fx_screenshot`, `fx_screenshot_diff`, `fx_record_start`, `fx_record_stop`, `fx_record_pause`, `fx_record_resume`,
-`fx_record_discard`, `fx_replay`, `fx_retry`, `fx_exec`.
+Default (`core`, 17 tools): `fx_health`, `fx_list_windows`, `fx_get_view`, `fx_get_node`, `fx_find`, `fx_click`,
+`fx_set_text`, `fx_type`, `fx_press_key`, `fx_select`, `fx_set_value`, `fx_set_checked`, `fx_wait_for`, `fx_assert`,
+`fx_screenshot`, `fx_batch`, `fx_exec`.
+
+`FXPILOT_TOOLS=standard` (44 tools) adds `fx_get_tree`, `fx_hover`, `fx_set_expanded`, `fx_scroll`, `fx_scroll_to`,
+`fx_table`, `fx_tree`, `fx_tab`, `fx_menu`, `fx_click_menu`, `fx_context_menu`, `fx_window`, `fx_wait_for_window`,
+`fx_screenshot_diff`, `fx_record_start`, `fx_record_stop`, `fx_record_pause`, `fx_record_resume`,
+`fx_record_discard`, `fx_replay`, `fx_retry` and more; `FXPILOT_TOOLS=all` (60 tools) adds the robot, clipboard,
+canvas, WebView, chart, media, image and property tools.
 
 Table rows can be addressed by content (`row=Order=4711`); `fx_table action=click` clicks a cell and
 `action=lookup` opens a lookup editor. Pending dialogs must be answered before continuing.

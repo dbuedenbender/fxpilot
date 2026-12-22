@@ -37,17 +37,19 @@ Selectors: fx:id (`textField`), CSS (`#button`, `.check-box`, `ComboBox`), `id=c
 
 ### Tool profiles
 
-Every tool definition is sent with each request, and the `all` profile's 60 tools cost context and make the choice harder for the model. `FXPILOT_TOOLS` limits what `tools/list` offers; the default is `standard`, which covers reading, driving, waiting, asserting, screenshots and record/replay:
+Every tool definition is sent with each request, and the `all` profile's 60 tools cost context and make the choice harder for the model. `FXPILOT_TOOLS` limits what `tools/list` offers. When it is unset, `tools/list` offers the 17 `core` tools: reading, driving, waiting, asserting and screenshots. `standard` (44 tools) adds record/replay and the table, tree, menu, window and scroll tools:
 
 | Profile | Tools |
 |---|---|
-| `core` | `fx_health`, `fx_list_windows`, `fx_get_view`, `fx_get_node`, `fx_find`, `fx_click`, `fx_set_text`, `fx_type`, `fx_press_key`, `fx_select`, `fx_set_value`, `fx_set_checked`, `fx_wait_for`, `fx_assert`, `fx_screenshot`, `fx_batch`, `fx_exec` |
-| `standard` (default) | `core` plus `fx_get_tree`, `fx_hover`, `fx_set_expanded`, `fx_scroll`, `fx_scroll_to`, `fx_click_menu`, `fx_menu`, `fx_context_menu`, `fx_hotkey`, `fx_focus`, `fx_popup`, `fx_text`, `fx_selection`, `fx_table`, `fx_tree`, `fx_tab`, `fx_window`, `fx_wait_for_window`, `fx_screenshot_diff`, `fx_record_start`, `fx_record_stop`, `fx_record_pause`, `fx_record_resume`, `fx_record_discard`, `fx_replay`, `fx_retry`, `fx_idle` |
-| `all` | every tool: the robot, clipboard, canvas, WebView, chart, media, image and property tools on top of `standard` |
+| `core` (default, 17 tools) | `fx_health`, `fx_list_windows`, `fx_get_view`, `fx_get_node`, `fx_find`, `fx_click`, `fx_set_text`, `fx_type`, `fx_press_key`, `fx_select`, `fx_set_value`, `fx_set_checked`, `fx_wait_for`, `fx_assert`, `fx_screenshot`, `fx_batch`, `fx_exec` |
+| `standard` (44 tools) | `core` plus `fx_get_tree`, `fx_hover`, `fx_set_expanded`, `fx_scroll`, `fx_scroll_to`, `fx_click_menu`, `fx_menu`, `fx_context_menu`, `fx_hotkey`, `fx_focus`, `fx_popup`, `fx_text`, `fx_selection`, `fx_table`, `fx_tree`, `fx_tab`, `fx_window`, `fx_wait_for_window`, `fx_screenshot_diff`, `fx_record_start`, `fx_record_stop`, `fx_record_pause`, `fx_record_resume`, `fx_record_discard`, `fx_replay`, `fx_retry`, `fx_idle` |
+| `all` (60 tools) | every tool: the robot, clipboard, canvas, WebView, chart, media, image and property tools on top of `standard` |
 
-Set `FXPILOT_TOOLS=all` when a session needs those extended tools. Call `fx_health` first either way: it reports the app, and a tool that the profile hides is rejected with a hint that names the setting.
+Set `FXPILOT_TOOLS=standard` when a session records or replays plans or works with tables, trees, menus and windows, and `FXPILOT_TOOLS=all` when it needs the extended tools. Call `fx_health` first either way: it reports the app, and a tool that the profile hides is rejected with a hint that names the setting.
 
-`fx_exec` is part of every profile, so no operation becomes unreachable. A hidden tool called by name fails with a hint instead of running. Recorded plans are checked against the active tool profile and safety flags per step, so a plan cannot invoke tools hidden by `FXPILOT_TOOLS`, `FXPILOT_DANGEROUS` or `FXPILOT_EXEC`.
+With `FXPILOT_TOOLS` unset, the `standard` tools are not listed, but they still run when a client calls them by name, inside `fx_batch` and `fx_retry`, and as steps of a replayed plan. Plans recorded with 1.3 or earlier, and user recordings with table, tab, menu or hotkey steps, therefore replay unchanged with `fx_replay` (when listed) and `java -jar fxpilot.jar --replay`. An explicit `FXPILOT_TOOLS=core` is strict: it rejects `standard` tools in calls and plans as well. Up to 1.3 the default was `standard`.
+
+`fx_exec` is part of every profile, so no operation becomes unreachable. A tool outside the callable profile fails with a hint instead of running. Recorded plans are checked against the active tool profile and safety flags per step, so a plan cannot invoke tools hidden by `FXPILOT_TOOLS`, `FXPILOT_DANGEROUS` or `FXPILOT_EXEC`.
 
 Each tool carries MCP annotations: read-only tools have `readOnlyHint: true`, tools that drive the UI `destructiveHint: true` (the app may have real side effects), and all of them `openWorldHint: false`. MCP clients can use this to allow read-only tools without asking.
 

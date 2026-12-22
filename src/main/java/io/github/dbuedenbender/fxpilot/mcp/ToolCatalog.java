@@ -36,8 +36,9 @@ import java.util.Set;
 final class ToolCatalog {
 
     /**
-     * Which tools {@code tools/list} offers ({@code FXPILOT_TOOLS=core|standard|all}, default standard). Every
-     * endpoint operation stays reachable through {@code fx_exec}, which is part of every profile.
+     * Which tools {@code tools/list} offers ({@code FXPILOT_TOOLS=core|standard|all}, default core; with the
+     * default, standard tools stay callable by name and in replay plans). Every endpoint operation stays reachable
+     * through {@code fx_exec}, which is part of every profile.
      */
     enum Profile { CORE, STANDARD, ALL }
 
@@ -100,6 +101,11 @@ final class ToolCatalog {
         ToolPolicy.configure(newProfile, allowDangerous);
     }
 
+    /** For tests: the state of an unset FXPILOT_TOOLS (core listed, standard callable). */
+    static void configureDefault(boolean allowDangerous) {
+        ToolPolicy.configureDefault(allowDangerous);
+    }
+
     /** For tests; the server reads FXPILOT_EXEC at startup. */
     static void configureExec(boolean allowExec) {
         ToolPolicy.configureExec(allowExec);
@@ -113,6 +119,11 @@ final class ToolCatalog {
         return ToolPolicy.profile();
     }
 
+    /** True when FXPILOT_TOOLS is unset: core is listed, standard tools stay callable. */
+    static boolean isDefaultProfile() {
+        return ToolPolicy.isDefaultProfile();
+    }
+
     static boolean enabled(Entry e) {
         return ToolPolicy.enabled(e);
     }
@@ -121,7 +132,7 @@ final class ToolCatalog {
     static List<Object> list() {
         List<Object> out = new ArrayList<>();
         for (Entry e : ENTRIES.values()) {
-            if (enabled(e)) {
+            if (ToolPolicy.listed(e)) {
                 out.add(e.definition);
             }
         }

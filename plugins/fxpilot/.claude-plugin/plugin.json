@@ -33,8 +33,7 @@
     "fxpilot_tools": {
       "type": "string",
       "title": "Tool profile",
-      "description": "core, standard or all; standard is the default",
-      "default": "standard",
+      "description": "Leave empty to list the 17 core tools (standard tools stay callable and replayable); standard lists record/replay, table, menu and window tools (44); all lists every tool (60)",
       "required": false
     },
     "java": {
