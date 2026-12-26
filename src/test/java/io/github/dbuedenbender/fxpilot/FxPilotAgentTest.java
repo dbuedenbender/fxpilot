@@ -18,6 +18,10 @@ package io.github.dbuedenbender.fxpilot;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.net.InetAddress;
+import java.net.ServerSocket;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -51,6 +55,69 @@ class FxPilotAgentTest {
     void ignoresUnknownArgumentsAndABlankPort() {
         FxPilotAgent.premain("unknown,also=ignored,port= ", null);
         assertFalse(FxPilotServer.isRunning());
+    }
+
+    @Test
+    void waitsForABusyPort() throws Exception {
+        int port;
+        try (ServerSocket busy = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            port = busy.getLocalPort();
+            FxPilotAgent.premain("port=" + port + ",token=secret", null);
+            assertFalse(FxPilotServer.isRunning());
+        }
+        assertTrue(runsWithin(5_000));
+        assertEquals(port, FxPilotServer.port());
+    }
+
+    @Test
+    void stopCancelsWaitingForABusyPort() throws Exception {
+        try (ServerSocket busy = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            FxPilotAgent.premain("port=" + busy.getLocalPort() + ",token=secret", null);
+            FxPilotServer.stop();
+        }
+        assertFalse(runsWithin(1_000));
+    }
+
+    @Test
+    void givesUpWhenThePortStaysBusy() throws Exception {
+        try (ServerSocket busy = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            FxPilotServer.startRetrying(busy.getLocalPort(), "secret", 300);
+            Thread.sleep(1_000);
+        }
+        assertFalse(runsWithin(1_000));
+    }
+
+    @Test
+    void aLaterLoadWithAFreePortStartsWhileARetryIsPending() throws Exception {
+        try (ServerSocket busy = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            FxPilotAgent.premain("port=" + busy.getLocalPort() + ",token=secret", null);
+            assertFalse(FxPilotServer.isRunning());
+            FxPilotAgent.agentmain("port=0,token=secret", null);
+            assertTrue(FxPilotServer.isRunning());
+        }
+    }
+
+    @Test
+    void aLaterLoadWithABusyPortReplacesThePendingRetry() throws Exception {
+        int port;
+        try (ServerSocket second = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            port = second.getLocalPort();
+            try (ServerSocket first = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+                FxPilotAgent.premain("port=" + first.getLocalPort() + ",token=secret", null);
+                FxPilotAgent.agentmain("port=" + port + ",token=secret", null);
+            }
+            assertFalse(runsWithin(1_000));
+        }
+        assertTrue(runsWithin(5_000));
+        assertEquals(port, FxPilotServer.port());
+    }
+
+    private static boolean runsWithin(long millis) throws InterruptedException {
+        long deadline = System.nanoTime() + millis * 1_000_000;
+        while (!FxPilotServer.isRunning() && System.nanoTime() - deadline < 0) {
+            Thread.sleep(50);
+        }
+        return FxPilotServer.isRunning();
     }
 
     @Test

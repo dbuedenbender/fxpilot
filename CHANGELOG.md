@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- The Java agent retries a busy port for 10 seconds, so the endpoint comes back when an app restarts itself.
+
 ### Changed
 
 - **Default tool profile: `tools/list` offers the 17 `core` tools when `FXPILOT_TOOLS` is unset** (it offered the

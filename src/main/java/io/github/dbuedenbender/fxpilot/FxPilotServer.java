@@ -24,6 +24,7 @@ import javafx.stage.Window;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.net.BindException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
@@ -63,7 +64,11 @@ public final class FxPilotServer {
     /** Token value that turns authentication off; without a token the endpoint uses {@code auto}. */
     static final String NO_TOKEN = "none";
 
+    private static final long BIND_RETRY_INTERVAL_MS = 200;
+
     private static FxPilotServer instance;
+    /** Retries a failed bind in agent mode; null when no retry is pending. */
+    private static Thread bindRetry;
     private static volatile String notes;
 
     private final HttpServer server;
@@ -136,6 +141,70 @@ public final class FxPilotServer {
      * file for this port; {@code none} turns authentication off.
      */
     public static synchronized void start(int port, String token) {
+        try {
+            tryStart(port, token);
+        } catch (BindException e) {
+            couldNotStart(port, e);
+        }
+    }
+
+    /**
+     * Like {@link #start(int, String)}, but keeps trying in the background for {@code retryMillis} while the
+     * port cannot be bound. An app that restarts itself starts the new JVM before the old one has released the
+     * port. A later call replaces a pending retry, so the most recent port and token win.
+     */
+    static synchronized void startRetrying(int port, String token, long retryMillis) {
+        try {
+            tryStart(port, token);
+        } catch (BindException e) {
+            cancelBindRetry();
+            System.err.println("[fxpilot] could not bind port " + port + ", retrying for " + retryMillis + " ms: " + e);
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(retryMillis);
+            bindRetry = new Thread(() -> retryBind(port, token, deadline), "fxpilot-bind-retry");
+            bindRetry.setDaemon(true);
+            bindRetry.start();
+        }
+    }
+
+    private static void retryBind(int port, String token, long deadline) {
+        while (true) {
+            try {
+                Thread.sleep(BIND_RETRY_INTERVAL_MS);
+            } catch (InterruptedException e) {
+                return;
+            }
+            synchronized (FxPilotServer.class) {
+                if (bindRetry != Thread.currentThread()) {
+                    return; // cancelled by stop() or replaced by a later start
+                }
+                try {
+                    tryStart(port, token);
+                    bindRetry = null;
+                    return;
+                } catch (BindException e) {
+                    if (System.nanoTime() - deadline >= 0) {
+                        bindRetry = null;
+                        couldNotStart(port, e);
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    private static void cancelBindRetry() {
+        if (bindRetry != null) {
+            bindRetry.interrupt();
+            bindRetry = null;
+        }
+    }
+
+    private static void couldNotStart(int port, Exception e) {
+        System.err.println("[fxpilot] could not start on port " + port + ": " + e);
+    }
+
+    /** Reports every failure itself except a failed bind, which the caller may want to retry. */
+    private static void tryStart(int port, String token) throws BindException {
         if (instance != null) {
             return;
         }
@@ -166,6 +235,8 @@ public final class FxPilotServer {
             instance.startAsDaemon();
             instance.warnIfOpen();
             System.err.println("[fxpilot] listening on http://127.0.0.1:" + bound);
+        } catch (BindException e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
             if (instance != null) {
                 if (instance.tokenFile) {
@@ -182,7 +253,7 @@ public final class FxPilotServer {
                 instance.executor.shutdownNow();
             }
             instance = null;
-            System.err.println("[fxpilot] could not start on port " + port + ": " + e);
+            couldNotStart(port, e);
         }
     }
 
@@ -210,6 +281,7 @@ public final class FxPilotServer {
     }
 
     public static synchronized void stop() {
+        cancelBindRetry();
         if (instance != null) {
             instance.recorder.shutdown();
             if (instance.tokenFile) {

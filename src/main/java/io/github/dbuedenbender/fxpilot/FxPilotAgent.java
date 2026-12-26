@@ -20,9 +20,12 @@ import java.lang.instrument.Instrumentation;
 /**
  * Java agent entry point: {@code -javaagent:fxpilot.jar=port=8765[,token=secret]}.
  * Starts the FxPilot endpoint without any change to the application code. Requests that arrive
- * before the JavaFX toolkit is up are answered with HTTP 503.
+ * before the JavaFX toolkit is up are answered with HTTP 503. A busy port is retried for a few seconds, so
+ * the endpoint survives an app that restarts itself.
  */
 public final class FxPilotAgent {
+
+    private static final long BIND_RETRY_MS = 10_000;
 
     private FxPilotAgent() {
     }
@@ -67,7 +70,7 @@ public final class FxPilotAgent {
             return;
         }
         try {
-            FxPilotServer.start(Integer.parseInt(port.trim()), token);
+            FxPilotServer.startRetrying(Integer.parseInt(port.trim()), token, BIND_RETRY_MS);
         } catch (NumberFormatException e) {
             System.err.println("[fxpilot] invalid port '" + port + "'");
         }

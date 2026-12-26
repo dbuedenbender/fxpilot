@@ -9,7 +9,7 @@
 | Nothing listens and stderr says `JavaFX not found` | The app runs without JavaFX on the class/module path, or JavaFX is older than 11. |
 | `NoClassDefFoundError: com/sun/net/httpserver/HttpServer` | Modular app with FxPilot on the class path: add `--add-modules jdk.httpserver`, or put `fxpilot.jar` on the module path. |
 | Agent loads but prints "without port" | Pass `=port=8765` to `-javaagent`. |
-| `Address already in use` | Pick another port per app. |
+| `Address already in use` | Pick another port per app. The Java agent retries a busy port for 10 seconds, so an app that restarts itself keeps its endpoint. |
 | `ESCAPE` does not close a dialog | Call `fx_press_key` without a selector, so the event reaches the focused node and the scene. |
 
 
