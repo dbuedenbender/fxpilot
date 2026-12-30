@@ -39,6 +39,18 @@ jobs:
           tar xzf "$archive" mcp-publisher
           rm -f "$archive" "$archive.sigstore.json"
 
+      - name: Align server.json with the released version
+        # On the release tag server.json still names the previous version; pin-release updates it afterwards.
+        if: github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${version}/fxpilot-${version}.mcpb"
+          jq --arg version "$version" --arg url "$url" \
+            '.version = $version | .packages[0].version = $version | .packages[0].identifier = $url' \
+            server.json > server.json.tmp
+          mv server.json.tmp server.json
+
       - name: Align server.json with the release asset
         # An MCPB zip is not byte-reproducible (timestamps), so always hash the asset that is actually
         # attached to the release instead of trusting a hash committed earlier.

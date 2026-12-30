@@ -47,15 +47,9 @@ gh secret set MAVEN_GPG_PASSPHRASE --repo dbuedenbender/fxpilot
 
 ## 5. Trigger the release workflow
 
-For an existing tag:
-
-```bash
-gh workflow run release.yml --repo dbuedenbender/fxpilot --ref v1.3.0
-```
-
 `main` normally carries the next `-SNAPSHOT` version (for example `1.3.1-SNAPSHOT`), so a jar built from a
 branch cannot be mistaken for a release. For a new version, change `project.version` to the release version and
-update `CHANGELOG`, then push a matching tag:
+update `CHANGELOG`, but leave the pinned versions alone (step 7), then push a matching tag:
 
 ```bash
 git tag -a v1.3.0 -m "FxPilot 1.3.0"
@@ -64,6 +58,25 @@ git push origin v1.3.0
 
 The workflow refuses to publish unless it runs on the tag that matches `project.version` (`v1.3.0` for `1.3.0`); a manual dispatch from a branch fails before anything is deployed. After the release, set `project.version` to the next `-SNAPSHOT` on `main`.
 
+The jobs run one after the other:
+
+1. `check` verifies the tag and stops if the GitHub release is already published.
+2. `build` runs every job of `build.yml` on the tagged commit. Nothing is deployed unless all of them pass.
+3. `deploy` signs the jars and uploads them to the Central Portal. Only this job sees the Central and GPG secrets.
+4. `mcpb` packs the Claude Desktop bundle from the deployed jar, with the npm packages locked in `mcpb/package-lock.json`.
+5. `release` signs and attests the files and attaches them to a draft GitHub release.
+
+If a job fails, use **Re-run failed jobs** on the same run. It continues after the last successful job with the jars
+that were deployed, and replaces the assets of the draft. Start the workflow again only if `deploy` never succeeded
+(for example because the secrets were missing); a second deployment of the same version would have to be dropped in the
+portal:
+
+```bash
+gh workflow run release.yml --repo dbuedenbender/fxpilot --ref v1.3.0
+```
+
+The assets of a published GitHub release are never replaced. A mistake there needs a new version.
+
 ## 6. Publish in the Central Portal
 
 `autoPublish` is `false`. After a successful workflow run:
@@ -71,12 +84,16 @@ The workflow refuses to publish unless it runs on the tag that matches `project.
 1. Open the Central Portal.
 2. Review the deployment.
 3. Publish the release.
+4. Publish the draft GitHub release. This starts the `mcp-registry` workflow.
 
-## 7. Update the launcher scripts
+## 7. Update the pinned version
 
-`scripts/fxpilot-mcp.cmd`, `scripts/fxpilot-mcp.sh` and `scripts/fxpilot-jar.ps1` download the default version and check it against a SHA-256 stored in the script.
+The launcher scripts and the Claude Code plugin download a pinned version and check it against a stored SHA-256. The
+documentation, the examples, `server.json` and the JBang catalog name the same version.
 
-Run this after the deployment is published in the portal, not before: the hash comes from `fxpilot-<version>.jar.sha256` on Maven Central, and a launcher that checks the new version against the previous hash would reject every download.
+Run this after both releases are published, not before: the hashes come from `fxpilot-<version>.jar.sha256` on Maven
+Central and `fxpilot-<version>.mcpb.sha256` of the GitHub release, and a launcher that checks the new version against
+the previous hash would reject every download.
 
 ```bash
 scripts/pin-release.sh 1.3.0
@@ -86,7 +103,10 @@ scripts/pin-release.sh 1.3.0
 scripts\pin-release.ps1 -Version 1.3.0
 ```
 
-Both scripts set the version and the hash in the three launcher scripts and the Claude Code plugin launcher (`-Sha256` / a second argument pins a hash you already have). `LauncherScriptsTest` fails if they disagree. The release workflow prints a warning as long as the launchers still pin the previous version.
+Both scripts take the hashes as optional arguments (`-Sha256` and `-McpbSha256`, or the second and third argument).
+They update the launchers and every file listed in `scripts/pinned-files.txt`; add a file there when it names the
+current version. `LauncherScriptsTest` fails if the files disagree. The release workflow prints a warning as long as the
+launchers still pin the previous version.
 
 ## Local signing test
 

@@ -10,7 +10,9 @@ Every error response carries a stable `code` next to the human-readable message:
 
 | Code | HTTP | Meaning |
 |---|---|---|
+| `BAD_REQUEST` | 400 | A required parameter is missing, or the form encoding is malformed |
 | `UNAUTHORIZED` / `FORBIDDEN` | 401 / 403 | Missing token or missing `X-FxPilot-Client` |
+| `ENDPOINT_UNVERIFIED` | - | Reported by the MCP server, not by the endpoint: the process on the port did not prove that it knows the token, so neither the token nor the request was sent. See [Identity of the endpoint](configuration.md#identity-of-the-endpoint) |
 | `UNKNOWN_ENDPOINT` | 404 | Unknown path |
 | `METHOD_NOT_ALLOWED` | 405 | Action called with GET |
 | `BODY_TOO_LARGE` | 413 | Body above 1 MB |
@@ -25,6 +27,7 @@ Every error response carries a stable `code` next to the human-readable message:
 | `NOT_SCROLLABLE` | 400 | Node has no scroll bar |
 | `INVALID_KEY` / `INVALID_VALUE` / `INVALID_NUMBER` | 400 | Bad key, value or number |
 | `NODE_DISABLED` / `NO_CHILDREN` | 409 | Menu item disabled / tree item has no children |
+| `CONFLICT` | 409 | The request does not fit the current state: a recording is already running or none is, or the image file exists and `overwrite=true` is missing |
 | `NODE_HIDDEN` | 409 | Node is not visible in the scene graph |
 | `UNSUPPORTED_ACTION` | 400 | Operation is not possible for this control |
 | `TABLE_TOO_SLOW` | 422 | Reading the shown cell text of a table took longer than 5 s; pass `raw=true` or read fewer rows (`from`/`to`/`limit`) |
@@ -39,9 +42,14 @@ Every error response carries a stable `code` next to the human-readable message:
 | `DANGEROUS_DISABLED` | 403 | Operation disabled by `fxpilot.dangerous=false` |
 | `HOST_REJECTED` / `ORIGIN_REJECTED` | 403 | Request not addressed to `127.0.0.1:<port>`, or sent by a web page (DNS rebinding guard) |
 | `TOOLKIT_NOT_RUNNING` | 503 | JavaFX toolkit is not running yet |
-| `FX_THREAD_TIMEOUT` | 504 | FX thread busy for more than 10 s |
+| `FX_THREAD_TIMEOUT` | 504 | FX thread busy for more than 10 s. The message says whether the request was dropped before it started or had started and may still finish |
+| `ACTION_NOT_STARTED` | 503 | The FX thread was busy for 10 s (or `fxpilot.actionTimeoutMs`, if longer), so the action was cancelled in the queue. Nothing happened and it will not run later; retrying is safe |
+| `INTERRUPTED` | 500 | The endpoint was stopped while the request waited for the FX thread. An action may have started |
 | `INVALID_VALUE` | 400 | Also: a boolean parameter that is not `true` or `false` (`checked=yes` is rejected instead of read as `false`) |
 | `ACTION_FAILED` / `INTERNAL_ERROR` | 500 | Handler threw / unexpected error |
+
+An action that has started but not returned within `fxpilot.actionTimeoutMs` is no error: the answer is
+`"status": "pending"` with `"started": true` and `pendingReason` `modal-dialog` or `handler`. Do not repeat it.
 
 `TOOLKIT_NOT_RUNNING` and `FX_THREAD_TIMEOUT` are typical right after the application starts, while it builds its
 first window or loads its context on the FX thread. `fx_wait_for_window` and `fx_wait_for` count them as "not yet" and

@@ -15,16 +15,23 @@
  */
 package io.github.dbuedenbender.fxpilot.mcp;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.regex.Pattern;
 
 /**
  * File paths used by the MCP server's tools (plans, baselines, diffs, reports). With
  * {@code FXPILOT_DANGEROUS=false} they must stay below the working directory.
  */
 final class ToolPaths {
+
+    /** Windows opens a device for these names in every directory, also with an extension (CON.txt). */
+    private static final Pattern WINDOWS_DEVICE = Pattern.compile(
+            "(?i)(CON|PRN|AUX|NUL|CONIN\\$|CONOUT\\$|(COM|LPT)[0-9\u00B9\u00B2\u00B3])\\s*([.:].*)?");
 
     private ToolPaths() {
     }
@@ -46,23 +53,51 @@ final class ToolPaths {
      * Symbolic links are resolved for the part of the path that exists, so a link below the working
      * directory cannot point the write or read elsewhere. The resolved path is returned, so the file
      * operation uses the path that was checked, not one whose links could still change in between.
+     * Paths that are outside by their text alone are rejected before any file access: merely looking at
+     * {@code \\\\host\\share} makes Windows connect to that host and send the user's credentials.
      */
     private static Path confined(String raw, String verb) {
-        Path path = Path.of(raw);
+        Path path;
+        try {
+            path = Path.of(raw);
+        } catch (InvalidPathException e) {
+            throw new ToolError(verb + " '" + raw + "' is not possible: " + e.getMessage());
+        }
         if (ToolPolicy.dangerousAllowed()) {
             return path;
         }
         try {
-            Path cwd = Path.of("").toAbsolutePath().toRealPath();
-            Path real = realPath(path.toAbsolutePath().normalize());
+            Path lexicalCwd = Path.of("").toAbsolutePath().normalize();
+            Path cwd = lexicalCwd.toRealPath();
+            Path absolute = path.toAbsolutePath().normalize();
+            if (!absolute.startsWith(lexicalCwd) && !absolute.startsWith(cwd)) {
+                throw outside(raw, verb, cwd);
+            }
+            if (File.separatorChar == '\\' && namesDevice(path)) {
+                throw new ToolError(verb + " '" + raw + "' is not allowed: it names a Windows device");
+            }
+            Path real = realPath(absolute);
             if (!real.startsWith(cwd)) {
-                throw new ToolError(verb + " '" + raw + "' is not allowed: with FXPILOT_DANGEROUS=false files must lie below "
-                        + cwd);
+                throw outside(raw, verb, cwd);
             }
             return real;
         } catch (IOException e) {
             throw new ToolError(verb + " '" + raw + "' is not allowed: " + e.getMessage());
         }
+    }
+
+    private static ToolError outside(String raw, String verb, Path cwd) {
+        return new ToolError(verb + " '" + raw + "' is not allowed: with FXPILOT_DANGEROUS=false files must lie below "
+                + cwd);
+    }
+
+    static boolean namesDevice(Path path) {
+        for (Path name : path) {
+            if (WINDOWS_DEVICE.matcher(name.toString()).matches()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Path realPath(Path absolute) throws IOException {

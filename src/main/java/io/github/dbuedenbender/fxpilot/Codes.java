@@ -78,6 +78,8 @@ final class Codes {
     // runtime
     static final String TOOLKIT_NOT_RUNNING = "TOOLKIT_NOT_RUNNING";
     static final String FX_THREAD_TIMEOUT = "FX_THREAD_TIMEOUT";
+    /** The FX thread stayed busy and the action was cancelled in the queue: nothing happened. */
+    static final String ACTION_NOT_STARTED = "ACTION_NOT_STARTED";
 
     /** Fallback code for exceptions that were thrown without an explicit one. */
     static String forStatus(int status) {

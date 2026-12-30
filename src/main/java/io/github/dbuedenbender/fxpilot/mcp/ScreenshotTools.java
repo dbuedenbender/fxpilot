@@ -53,13 +53,16 @@ final class ScreenshotTools {
         if (baselineArg == null || String.valueOf(baselineArg).isBlank()) {
             throw new RpcError(-32602, "baseline is required (path to a PNG file)");
         }
-        Path baseline = Path.of(String.valueOf(baselineArg));
-        if (Boolean.TRUE.equals(a.get("update")) || !Files.exists(baseline)) {
-            baseline = ToolPaths.writablePath(baseline.toString());
-        } else {
-            baseline = ToolPaths.readablePath(baseline.toString());
+        // a replay is a check: a plan must not create or overwrite what it is compared with
+        Boolean replayUpdates = ReplayRunner.baselineUpdates();
+        boolean update = replayUpdates == null ? Boolean.TRUE.equals(a.get("update")) : replayUpdates;
+        Path baseline = update ? ToolPaths.writablePath(String.valueOf(baselineArg))
+                : ToolPaths.readablePath(String.valueOf(baselineArg));
+        if (!update && replayUpdates != null && !Files.exists(baseline)) {
+            return Results.toolError("FAIL baseline " + baseline.toAbsolutePath() + " does not exist. A replay does not "
+                    + "create baselines; run it once with updateBaselines=true (CLI: --update-baselines) and check the "
+                    + "images it writes.");
         }
-        boolean update = Boolean.TRUE.equals(a.get("update"));
         double tolerance = a.get("tolerance") instanceof Number ? ((Number) a.get("tolerance")).doubleValue() : 0.01;
         byte[] png = capture(ToolHandlers.withSelector(a, "window"), base);
         BufferedImage current = ImageIO.read(new ByteArrayInputStream(png));

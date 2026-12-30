@@ -27,8 +27,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /**
  * MCP server (stdio, JSON-RPC 2.0) that exposes the FxPilot endpoint of a running JavaFX
@@ -43,14 +44,16 @@ public final class FxPilotMcpServer {
 
     /** Protocol versions this server implements, newest first. */
     static final List<String> SUPPORTED_PROTOCOLS = List.of("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05");
+    /** The only one of them with JSON-RPC batches, which a server must accept there. */
+    private static final String BATCH_PROTOCOL = "2025-03-26";
     static final String VERSION = serverVersion();
 
     private FxPilotMcpServer() {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length > 0 && ("--replay".equals(args[0]) || "-r".equals(args[0]))) {
-            System.exit(Recorder.replayMain(args));
+        if (args.length > 0) {
+            System.exit(ReplayCli.main(args));
         }
         PrintStream out = new PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true, "UTF-8");
         System.setOut(System.err);
@@ -61,9 +64,10 @@ public final class FxPilotMcpServer {
      * Reads JSON-RPC lines from {@code in} until EOF and writes replies to {@code out}. Requests run on a pool
      * of four worker threads. Read-only calls may overlap (e.g. an {@code fx_find} while an {@code fx_wait_for}
      * waits); every other call runs alone. The {@link Gate} admits requests strictly in the order they were
-     * read, so two actions never swap places, and the {@link Sequencer} writes the replies in that order too.
-     * The reader stays free to take a {@code notifications/cancelled}, which interrupts the request it names
-     * (or drops it if it has not started). A cancelled request gets no reply, as the MCP specification asks.
+     * read, so two actions never swap places. A reply is written as soon as it is ready; clients match it by id.
+     * The reader stays free to answer {@code ping} itself, whatever the workers wait for, and to take a
+     * {@code notifications/cancelled}, which interrupts the request it names (or drops it if it has not started).
+     * A cancelled request gets no reply, as the MCP specification asks.
      */
     static void serve(BufferedReader in, PrintStream out) throws Exception {
         ExecutorService worker = Executors.newFixedThreadPool(WORKERS, r -> {
@@ -71,10 +75,14 @@ public final class FxPilotMcpServer {
             t.setDaemon(true);
             return t;
         });
-        Gate gate = new Gate();
-        Map<String, Pending> running = new ConcurrentHashMap<>();
-        Sequencer sequencer = new Sequencer();
-        long sequence = 0;
+        Dispatcher dispatcher = new Dispatcher(worker);
+        Consumer<Object> writer = reply -> {
+            String json = Json.write(reply);
+            synchronized (out) {
+                out.println(json);
+            }
+        };
+        boolean batches = false;
         try {
             String line;
             while ((line = in.readLine()) != null) {
@@ -87,49 +95,25 @@ public final class FxPilotMcpServer {
                 } catch (Json.ParseException e) {
                     parsed = e;
                 }
-                String cancelled = cancelledRequest(parsed);
-                if (cancelled != null) {
-                    Pending pending = running.remove(cancelled);
-                    if (pending != null) {
-                        pending.cancelled = true;
-                        pending.task.cancel(true);
-                        // Only a task that never entered the gate needs its ticket released here; an entered
-                        // task may still be running (interrupts are cooperative) and releases in its finally.
-                        gate.cancelWaiting(pending.ticket);
-                        sequencer.skip(pending.sequence);
+                if (batches && parsed instanceof List && !((List<?>) parsed).isEmpty()) {
+                    List<?> messages = (List<?>) parsed;
+                    BatchReply batch = new BatchReply(messages.size(), writer);
+                    for (int i = 0; i < messages.size(); i++) {
+                        int index = i;
+                        dispatcher.accept(messages.get(i), new Reply(response -> batch.complete(index, response)));
                     }
                     continue;
                 }
-                Object message = parsed;
-                String key = requestKey(parsed);
-                long seq = sequence++;
-                // the ticket is drawn here, on the reader thread, which fixes the order of admission
-                Gate.Ticket ticket = gate.ticket(readOnlyRequest(parsed));
-                AtomicReference<Pending> self = new AtomicReference<>();
-                FutureTask<Void> task = new FutureTask<>(() -> {
-                    Map<String, Object> response = null;
-                    try {
-                        gate.enter(ticket);
-                        response = handle(message, self.get().task::isCancelled);
-                    } finally {
-                        Pending pendingSelf = self.get();
-                        if (pendingSelf != null && pendingSelf.cancelled) {
-                            response = null;
-                        }
-                        gate.release(ticket);
-                        sequencer.complete(seq, response, out);
-                        if (key != null) {
-                            running.remove(key, pendingSelf);
-                        }
-                    }
-                    return null;
-                });
-                Pending pending = new Pending(task, ticket, seq);
-                self.set(pending);
-                if (key != null) {
-                    running.put(key, pending);
+                if (parsed instanceof Map && "initialize".equals(((Map<?, ?>) parsed).get("method"))) {
+                    Object params = ((Map<?, ?>) parsed).get("params");
+                    batches = BATCH_PROTOCOL.equals(negotiate(
+                            params instanceof Map ? ((Map<?, ?>) params).get("protocolVersion") : null));
                 }
-                worker.execute(task);
+                dispatcher.accept(parsed, new Reply(response -> {
+                    if (response != null) {
+                        writer.accept(response);
+                    }
+                }));
             }
         } finally {
             // EOF: let the requests already read finish and answer
@@ -141,16 +125,116 @@ public final class FxPilotMcpServer {
     /** Worker threads; read-only calls beyond this number wait for a free thread. */
     static final int WORKERS = 4;
 
+    /** Runs messages on the workers; only the reader thread calls {@link #accept}. */
+    private static final class Dispatcher {
+        private final ExecutorService worker;
+        private final Gate gate = new Gate();
+        private final Map<String, Pending> running = new ConcurrentHashMap<>();
+
+        Dispatcher(ExecutorService worker) {
+            this.worker = worker;
+        }
+
+        void accept(Object message, Reply reply) {
+            String cancelled = cancelledRequest(message);
+            if (cancelled != null) {
+                Pending pending = running.remove(cancelled);
+                if (pending != null) {
+                    pending.reply.send(null);
+                    pending.task.cancel(true);
+                    // Only a task that never entered the gate needs its ticket released here; an entered
+                    // task may still be running (interrupts are cooperative) and releases in its finally.
+                    gate.cancelWaiting(pending.ticket);
+                }
+                reply.send(null);
+                return;
+            }
+            if (message instanceof Map && "ping".equals(((Map<?, ?>) message).get("method"))) {
+                reply.send(handle(message));
+                return;
+            }
+            String key = requestKey(message);
+            // the ticket is drawn here, on the reader thread, which fixes the order of admission
+            Gate.Ticket ticket = gate.ticket(readOnlyRequest(message));
+            AtomicReference<Pending> self = new AtomicReference<>();
+            FutureTask<Void> task = new FutureTask<>(() -> {
+                Map<String, Object> response = null;
+                try {
+                    gate.enter(ticket);
+                    response = handle(message);
+                } finally {
+                    if (key != null) {
+                        running.remove(key, self.get());
+                    }
+                    // before the release, so that the replies of two actions keep the order of the actions
+                    reply.send(response);
+                    gate.release(ticket);
+                }
+                return null;
+            });
+            Pending pending = new Pending(task, ticket, reply);
+            self.set(pending);
+            if (key != null) {
+                running.put(key, pending);
+            }
+            worker.execute(task);
+        }
+    }
+
     private static final class Pending {
         final FutureTask<Void> task;
         final Gate.Ticket ticket;
-        final long sequence;
-        volatile boolean cancelled;
+        final Reply reply;
 
-        Pending(FutureTask<Void> task, Gate.Ticket ticket, long sequence) {
+        Pending(FutureTask<Void> task, Gate.Ticket ticket, Reply reply) {
             this.task = task;
             this.ticket = ticket;
-            this.sequence = sequence;
+            this.reply = reply;
+        }
+    }
+
+    /** Takes the first answer to a message, null for "no reply" (notification, cancelled), and ignores later ones. */
+    private static final class Reply {
+        private final AtomicBoolean sent = new AtomicBoolean();
+        private final Consumer<Map<String, Object>> target;
+
+        Reply(Consumer<Map<String, Object>> target) {
+            this.target = target;
+        }
+
+        void send(Map<String, Object> response) {
+            if (sent.compareAndSet(false, true)) {
+                target.accept(response);
+            }
+        }
+    }
+
+    /** Collects the replies of a JSON-RPC batch and writes them as one array when the last one is there. */
+    private static final class BatchReply {
+        private final Object[] responses;
+        private final Consumer<Object> writer;
+        private int open;
+
+        BatchReply(int size, Consumer<Object> writer) {
+            this.responses = new Object[size];
+            this.writer = writer;
+            this.open = size;
+        }
+
+        synchronized void complete(int index, Map<String, Object> response) {
+            responses[index] = response;
+            if (--open > 0) {
+                return;
+            }
+            List<Object> replies = new ArrayList<>();
+            for (Object r : responses) {
+                if (r != null) {
+                    replies.add(r);
+                }
+            }
+            if (!replies.isEmpty()) {
+                writer.accept(replies);
+            }
         }
     }
 
@@ -239,53 +323,6 @@ public final class FxPilotMcpServer {
     }
 
     /**
-     * Writes replies in request order. Requests may finish out of order, but JSON-RPC clients (and our tests)
-     * expect the replies to line up with the input; cancelled or notification entries advance the sequence.
-     */
-    static final class Sequencer {
-        private long next;
-        private final Set<Long> skipped = new HashSet<>();
-
-        synchronized void complete(long sequence, Map<String, Object> response, PrintStream out) {
-            boolean interrupted = false;
-            while (sequence > next) {
-                try {
-                    wait();
-                } catch (InterruptedException e) {
-                    interrupted = true;
-                }
-            }
-            if (sequence == next) {
-                if (response != null) {
-                    out.println(Json.write(response));
-                }
-                next++;
-                advanceSkipped();
-                notifyAll();
-            }
-            // sequence < next: cancelled, skip() moved past this request while it was still running
-            if (interrupted) {
-                Thread.currentThread().interrupt();
-            }
-        }
-
-        synchronized void skip(long sequence) {
-            if (sequence < next) {
-                return; // already answered before the cancellation arrived
-            }
-            skipped.add(sequence);
-            advanceSkipped();
-            notifyAll();
-        }
-
-        private void advanceSkipped() {
-            while (skipped.remove(next)) {
-                next++;
-            }
-        }
-    }
-
-    /**
      * Calls that only read may overlap. Everything that can change the app, the recording or a file runs
      * alone, and so does every call while a recording is active: read tools such as fx_assert and fx_wait_for
      * append to the recording.
@@ -334,8 +371,8 @@ public final class FxPilotMcpServer {
         return Json.write(((Map<?, ?>) parsed).get("id"));
     }
 
-    /** Computes the answer for one message; null for notifications, responses and cancelled requests. */
-    private static Map<String, Object> handle(Object parsed, BooleanSupplier cancelled) {
+    /** Computes the answer for one message; null for notifications and responses. */
+    private static Map<String, Object> handle(Object parsed) {
         Object id = null;
         Map<String, Object> response;
         try {
@@ -374,7 +411,7 @@ public final class FxPilotMcpServer {
             // a StackOverflowError (e.g. from a pathological plan) must not end the server
             response = error(id, -32603, e.toString());
         }
-        return cancelled.getAsBoolean() ? null : response;
+        return response;
     }
 
     static Object dispatch(String method, Map<String, Object> params) throws Exception {

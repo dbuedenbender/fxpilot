@@ -18,10 +18,14 @@ package io.github.dbuedenbender.fxpilot;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Selection and expansion of ComboBox, ChoiceBox, ListView, TableView, TreeView, TreeTableView and TabPane.
@@ -34,28 +38,24 @@ final class TreeSelection {
     static void select(Node node, String value, String index) {
         if (node instanceof ComboBox) {
             ComboBox combo = (ComboBox) node;
-            Object item = pick(combo.getItems(), value, index);
-            if (item == null && combo.isEditable() && value != null) {
-                combo.setValue(value);
-            } else if (item == null) {
-                throw new FxPilotException(404, Codes.ITEM_NOT_FOUND, "Item not found. Available: " + TableInfo.items(combo.getItems()));
+            int item = ItemTexts.indexOf(node, value, index);
+            if (item < 0 && combo.isEditable() && value != null) {
+                combo.setValue(ValueTexts.comboValue(combo, value));
             } else {
-                combo.getSelectionModel().select(item);
+                model(node, combo.getSelectionModel()).select(requireItem(node, item));
             }
         } else if (node instanceof ChoiceBox) {
-            ChoiceBox choice = (ChoiceBox) node;
-            Object item = pick(choice.getItems(), value, index);
-            if (item == null) {
-                throw new FxPilotException(404, Codes.ITEM_NOT_FOUND, "Item not found. Available: " + TableInfo.items(choice.getItems()));
+            int item = requireItem(node, ItemTexts.indexOf(node, value, index));
+            SingleSelectionModel model = model(node, ((ChoiceBox) node).getSelectionModel());
+            model.select(item);
+            if (model.getSelectedIndex() != item) {
+                // ChoiceBox answers a changed value by selecting the first entry equal to it
+                model.select(item);
             }
-            choice.getSelectionModel().select(item);
         } else if (node instanceof ListView) {
             ListView list = (ListView) node;
-            Object item = pick(list.getItems(), value, index);
-            if (item == null) {
-                throw new FxPilotException(404, Codes.ITEM_NOT_FOUND, "Item not found. Available: " + TableInfo.items(list.getItems()));
-            }
-            list.getSelectionModel().clearSelection();
+            int item = requireItem(node, ItemTexts.indexOf(node, value, index));
+            model(node, list.getSelectionModel()).clearSelection();
             list.getSelectionModel().select(item);
             list.scrollTo(item);
         } else if (node instanceof TableView) {
@@ -70,7 +70,7 @@ final class TreeSelection {
                 Tab t = tabs.getTabs().get(i);
                 if ((value != null && value.equals(t.getText())) || String.valueOf(i).equals(index)) {
                     DenyList.checkTab(t, tabs);
-                    tabs.getSelectionModel().select(t);
+                    model(node, tabs.getSelectionModel()).select(i);
                     return;
                 }
             }
@@ -78,6 +78,20 @@ final class TreeSelection {
         } else {
             throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, Selectors.typeName(node) + " does not support select");
         }
+    }
+
+    private static int requireItem(Node node, int item) {
+        if (item < 0) {
+            throw new FxPilotException(404, Codes.ITEM_NOT_FOUND, "Item not found. Available: " + ItemTexts.available(node));
+        }
+        return item;
+    }
+
+    private static <M extends SelectionModel<?>> M model(Node node, M model) {
+        if (model == null) {
+            throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, Selectors.typeName(node) + " has no selection model");
+        }
+        return model;
     }
 
     private static void selectTableRow(TableView<?> table, String value, String index) {
@@ -92,7 +106,7 @@ final class TreeSelection {
             throw new FxPilotException(404, Codes.ROW_NOT_FOUND, "Row not found (" + TableInfo.size(table.getItems())
                     + " rows). Pass index or the pipe-separated row text, see fx_get_node.");
         }
-        table.getSelectionModel().clearAndSelect(row);
+        model(table, table.getSelectionModel()).clearAndSelect(row);
         table.scrollTo(row);
     }
 
@@ -136,35 +150,68 @@ final class TreeSelection {
             // Same visible/expanded row addressing as TreeTableView and set_expanded.
             hit = i >= 0 && i < tree.getExpandedItemCount() ? tree.getTreeItem(i) : null;
         } else if (value != null && tree.getRoot() != null) {
-            List<TreeItem<?>> all = new ArrayList<>();
-            TreeItem<?> root = tree.getRoot();
-            if (tree.isShowRoot()) {
-                all.add(root);
-            }
-            for (TreeItem<?> child : root.getChildren()) {
-                collectTreeItems(child, all);
-            }
-            for (TreeItem<?> item : all) {
-                if (TableInfo.treeItemText(item).equals(value)) {
-                    hit = item;
-                    break;
-                }
-            }
+            hit = findTreeItem(tree, value);
         }
         if (hit == null) {
             throw new FxPilotException(404, Codes.TREE_ITEM_NOT_FOUND, "Tree item not found ("
                     + tree.getExpandedItemCount() + " visible rows). Pass index or the item text, see fx_get_node.");
         }
+        model(tree, tree.getSelectionModel());
         expandParents(hit);
         ((TreeView) tree).getSelectionModel().clearSelection();
         ((TreeView) tree).getSelectionModel().select((TreeItem) hit);
     }
 
-    private static void collectTreeItems(TreeItem<?> item, List<TreeItem<?>> out) {
-        out.add(item);
-        for (TreeItem<?> child : item.getChildren()) {
-            collectTreeItems(child, out);
+    /** Collapsed lazy branches one search may load, and for how long, before it gives up. */
+    private static final int MAX_LOADED = 1_000;
+    private static final long LOAD_BUDGET_MS = 3_000;
+
+    /**
+     * First item below {@code root} (in display order) that matches. Children that are there already are searched
+     * first; only when none matches are collapsed lazy branches loaded, a limited number of them, because loading
+     * blocks the FX thread and a tree such as a file system has no end.
+     */
+    private static TreeItem<?> findBelow(TreeItem<?> root, Predicate<TreeItem<?>> matches, String notFoundCode) {
+        boolean[] skipped = {false};
+        TreeItem<?> hit = findBelow(root, matches, item -> {
+            boolean loaded = TableInfo.childrenLoaded(item);
+            skipped[0] |= !loaded;
+            return loaded;
+        });
+        if (hit != null || !skipped[0]) {
+            return hit;
         }
+        int[] loads = {0};
+        long deadline = System.nanoTime() + LOAD_BUDGET_MS * 1_000_000L;
+        return findBelow(root, matches, item -> {
+            if (!TableInfo.childrenLoaded(item) && (++loads[0] > MAX_LOADED || System.nanoTime() > deadline)) {
+                throw new FxPilotException(404, notFoundCode, "Not found among the loaded tree items, and the search"
+                        + " stopped after loading " + (loads[0] - 1) + " collapsed branches. Expand the parent branch"
+                        + " first (fx_set_expanded), or pass a visible row index.");
+            }
+            return true;
+        });
+    }
+
+    private static TreeItem<?> findBelow(TreeItem<?> root, Predicate<TreeItem<?>> matches, Predicate<TreeItem<?>> descend) {
+        Deque<Iterator<TreeItem<?>>> open = new ArrayDeque<>();
+        if (descend.test(root)) {
+            open.push(new ArrayList<TreeItem<?>>(root.getChildren()).iterator());
+        }
+        while (!open.isEmpty()) {
+            if (!open.peek().hasNext()) {
+                open.pop();
+                continue;
+            }
+            TreeItem<?> item = open.peek().next();
+            if (matches.test(item)) {
+                return item;
+            }
+            if (descend.test(item)) {
+                open.push(new ArrayList<TreeItem<?>>(item.getChildren()).iterator());
+            }
+        }
+        return null;
     }
 
     /** Selects a visible row of a TreeTableView, expanding collapsed branches when matching by text. */
@@ -187,7 +234,7 @@ final class TreeSelection {
             throw new FxPilotException(404, Codes.ROW_NOT_FOUND, "Row not found (" + table.getExpandedItemCount()
                     + " visible rows). Pass index or row text, or expand the branch first, see fx_get_node.");
         }
-        table.getSelectionModel().clearAndSelect(row);
+        model(table, table.getSelectionModel()).clearAndSelect(row);
         table.scrollTo(row);
     }
 
@@ -197,21 +244,9 @@ final class TreeSelection {
     }
 
     private static TreeItem<?> findTreeTableItem(TreeTableView<?> table, String value) {
-        return table.getRoot() == null ? null : findTreeTableItem(table, table.getRoot(), value);
-    }
-
-    private static TreeItem<?> findTreeTableItem(TreeTableView<?> table, TreeItem<?> parent, String value) {
-        for (TreeItem<?> child : parent.getChildren()) {
-            if (TableInfo.treeItemText(child).equals(value) || TableInfo.treeTableItemText(table, child).equals(value)
-                    || itemHasCellValue(table, child, value)) {
-                return child;
-            }
-            TreeItem<?> hit = findTreeTableItem(table, child, value);
-            if (hit != null) {
-                return hit;
-            }
-        }
-        return null;
+        return table.getRoot() == null ? null : findBelow(table.getRoot(), item -> TableInfo.treeItemText(item).equals(value)
+                || TableInfo.treeTableItemText(table, item).equals(value)
+                || itemHasCellValue(table, item, value), Codes.ROW_NOT_FOUND);
     }
 
     private static boolean itemHasCellValue(TreeTableView<?> table, TreeItem<?> item, String value) {
@@ -264,26 +299,14 @@ final class TreeSelection {
             int i = Integer.parseInt(index.trim());
             return i >= 0 && i < tree.getExpandedItemCount() ? tree.getTreeItem(i) : null;
         }
-        if (value == null || tree.getRoot() == null) {
-            return null;
-        }
+        return value == null || tree.getRoot() == null ? null : findTreeItem(tree, value);
+    }
+
+    private static TreeItem<?> findTreeItem(TreeView<?> tree, String value) {
         if (tree.isShowRoot() && TableInfo.treeItemText(tree.getRoot()).equals(value)) {
             return tree.getRoot();
         }
-        return findTreeItem(tree.getRoot(), value);
-    }
-
-    private static TreeItem<?> findTreeItem(TreeItem<?> parent, String value) {
-        for (TreeItem<?> child : parent.getChildren()) {
-            if (TableInfo.treeItemText(child).equals(value)) {
-                return child;
-            }
-            TreeItem<?> hit = findTreeItem(child, value);
-            if (hit != null) {
-                return hit;
-            }
-        }
-        return null;
+        return findBelow(tree.getRoot(), item -> TableInfo.treeItemText(item).equals(value), Codes.TREE_ITEM_NOT_FOUND);
     }
 
     private static TreeItem<?> resolveTreeTableItem(TreeTableView<?> table, String value, String index) {

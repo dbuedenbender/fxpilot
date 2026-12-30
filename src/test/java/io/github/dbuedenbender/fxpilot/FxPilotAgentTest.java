@@ -16,10 +16,13 @@
 package io.github.dbuedenbender.fxpilot;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -31,9 +34,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class FxPilotAgentTest {
 
+    @TempDir
+    Path tokenDir;
+
+    @BeforeEach
+    void keepTokenFilesOutOfTheUserProfile() {
+        System.setProperty("fxpilot.tokenDir", tokenDir.toString());
+    }
+
     @AfterEach
     void stop() {
         FxPilotServer.stop();
+        System.clearProperty("fxpilot.tokenDir");
         System.clearProperty("fxpilot.port");
     }
 

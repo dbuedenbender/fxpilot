@@ -26,15 +26,60 @@ final class ReplayCli {
     private ReplayCli() {
     }
 
+    static final String USAGE = String.join(System.lineSeparator(),
+            "Usage: java -jar fxpilot.jar                       start the MCP server on stdin/stdout",
+            "       java -jar fxpilot.jar --help                show this text",
+            "       java -jar fxpilot.jar --replay <plan.json> [options]",
+            "",
+            "Replay options:",
+            "  --port <n>               port of the application (default: FXPILOT_URL or 8765)",
+            "  --delay <ms>             pause between steps (default 300)",
+            "  --continue-on-error      run the remaining steps after a failed one",
+            "  --retry <n>              repeat a failed step; an action only if it cannot have happened",
+            "  --screenshot-on-failure  write fxpilot/failure-step-N.png",
+            "  --report <xml>           write a JUnit XML report",
+            "  --var key=value          value for ${key}; repeat for more",
+            "  --update-baselines       write the fx_screenshot_diff baselines instead of comparing with them",
+            "  --dry-run                check the plan, its variables and its tools without the application",
+            "  --list-steps             print the steps without the application",
+            "",
+            "Exit codes: 0 passed; 1 a step failed or the plan cannot run (unreadable, no steps, missing variable,",
+            "unknown or disabled tool in --dry-run); 2 wrong command line or malformed plan.");
+
+    /**
+     * Handles every command line that does not start the server. An unknown first argument is an error: a typo
+     * such as --reply would otherwise start a server that waits on stdin for ever, and the CI job with it.
+     */
+    static int main(String[] args) throws Exception {
+        if ("--replay".equals(args[0]) || "-r".equals(args[0])) {
+            return replayMain(args);
+        }
+        if (isHelp(args[0])) {
+            System.out.println(USAGE);
+            return 0;
+        }
+        System.err.println("Unknown option: " + args[0]);
+        System.err.println(USAGE);
+        return 2;
+    }
+
+    private static boolean isHelp(String arg) {
+        return "--help".equals(arg) || "-h".equals(arg) || "-?".equals(arg) || "help".equals(arg);
+    }
+
     /** CLI mode: java -jar fxpilot.jar --replay plan.json [--port N] [--delay MS] [--continue-on-error] */
     static int replayMain(String[] args) throws Exception {
         return replayCli(args);
     }
     private static int replayCli(String[] args) throws Exception {
-        if (args.length < 2) {
-            System.err.println("Usage: java -jar fxpilot.jar --replay <plan.json> "
-                    + "[--port <n>] [--delay <ms>] [--continue-on-error] [--retry <n>] "
-                    + "[--screenshot-on-failure] [--report <xml>] [--var key=value] [--dry-run] [--list-steps]");
+        for (int i = 1; i < args.length; i++) {
+            if ("--help".equals(args[i]) || "-h".equals(args[i])) {
+                System.out.println(USAGE);
+                return 0;
+            }
+        }
+        if (args.length < 2 || args[1].startsWith("--")) {
+            System.err.println("Usage: java -jar fxpilot.jar --replay <plan.json> [options], see --help");
             return 2;
         }
         Map<String, Object> a = new LinkedHashMap<>();
@@ -60,6 +105,9 @@ final class ReplayCli {
                         break;
                     case "--dry-run":
                         a.put("dryRun", true);
+                        break;
+                    case "--update-baselines":
+                        a.put("updateBaselines", true);
                         break;
                     case "--list-steps":
                         a.put("listSteps", true);

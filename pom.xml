@@ -162,7 +162,13 @@
                         <java.awt.headless>true</java.awt.headless>
                         <!-- larger than the fixture window; the default 1280x800 makes Monocle's painter overflow -->
                         <headless.geometry>1920x1200-32</headless.geometry>
+                        <!-- Token files of the tests belong under target, not into the user profile. Both default
+                             locations are moved instead of fxpilot.tokenDir, which several tests set and clear. -->
+                        <user.home>${project.build.directory}/test-home</user.home>
                     </systemPropertyVariables>
+                    <environmentVariables>
+                        <LOCALAPPDATA>${project.build.directory}/test-home</LOCALAPPDATA>
+                    </environmentVariables>
                 </configuration>
             </plugin>
             <plugin>
@@ -199,8 +205,9 @@
                             <goal>report</goal>
                         </goals>
                     </execution>
-                    <!-- Coverage gate: the measured level is 81 % overall (endpoint 81 %, internal 87 %, MCP 81 %);
-                         the gate sits a few points below that so a regression fails while ordinary changes do not. -->
+                    <!-- Coverage gate: the measured level is 84 % of the lines (endpoint 82 %, MCP 86 %, internal
+                         99 %) and 68 % of the branches (endpoint 66 %, MCP 73 %, internal 94 %); the gate sits a few
+                         points below that so a regression fails while ordinary changes do not. -->
                     <execution>
                         <id>check</id>
                         <phase>verify</phase>
@@ -217,6 +224,11 @@
                                             <value>COVEREDRATIO</value>
                                             <minimum>0.78</minimum>
                                         </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.63</minimum>
+                                        </limit>
                                     </limits>
                                 </rule>
                                 <rule>
@@ -226,6 +238,22 @@
                                             <counter>LINE</counter>
                                             <value>COVEREDRATIO</value>
                                             <minimum>0.78</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.63</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                                <!-- Floor per class, so an untested class cannot hide in a well tested package. -->
+                                <rule>
+                                    <element>CLASS</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.38</minimum>
                                         </limit>
                                     </limits>
                                 </rule>

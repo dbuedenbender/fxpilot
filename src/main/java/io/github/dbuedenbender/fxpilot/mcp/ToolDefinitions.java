@@ -225,9 +225,11 @@ final class ToolDefinitions {
 
         Map<String, Object> diff = selectorProps("Only this node (optional)");
         diff.put("window", prop("string", "Window index or title:<text>"));
-        diff.put("baseline", prop("string", "Path to the baseline PNG (created if missing or update=true)"));
+        diff.put("baseline", prop("string", "Path to the baseline PNG (created if missing or update=true; a "
+                + "replay fails instead unless it runs with updateBaselines=true)"));
         diff.put("tolerance", prop("number", "Allowed fraction of differing pixels, default 0.01"));
-        diff.put("update", prop("boolean", "Write the current screenshot as the new baseline"));
+        diff.put("update", prop("boolean", "Write the current screenshot as the new baseline (not recorded, ignored "
+                + "in a replay)"));
         diff.put("saveDiff", prop("string", "Optional path for a red/black diff PNG"));
         t.add(tool("fx_screenshot_diff", Profile.STANDARD, Kind.LOCAL, RECORDED,
                 (a, base) -> ScreenshotTools.screenshotDiff(a, base),
@@ -241,7 +243,7 @@ final class ToolDefinitions {
         wait.put("text", prop("string", "Wait until text equals this"));
         wait.put("value", prop("string", "Wait until value equals this"));
         wait.put("count", prop("integer", "Wait until this many nodes match"));
-        wait.put("visible", prop("boolean", "Require visibility"));
+        wait.put("visible", prop("boolean", "Require visibility in the scene (a node in a hidden parent is not visible)"));
         wait.put("enabled", prop("boolean", "Require visible and not disabled"));
         wait.put("exists", prop("boolean", "Default true; false waits until the node disappears"));
         wait.put("focused", prop("boolean", "Require focus"));
@@ -254,7 +256,7 @@ final class ToolDefinitions {
         wait.put("tooltip", prop("string", "Require this tooltip text"));
         wait.put("accessibleText", prop("string", "Require this accessible text"));
         wait.put("property", prop("string", "JavaFX property name to read"));
-        wait.put("propertyValue", prop("string", "Expected property value"));
+        wait.put("propertyValue", prop("string", "Expected property value (needs property)"));
         t.add(tool("fx_wait_for", Profile.CORE, Kind.READ, RECORDED,
                 (a, base) -> ToolHandlers.waitFor(a, base),
                 "Wait until a node matches the selector and the supplied state checks, polling every 200 ms. "
@@ -275,7 +277,8 @@ final class ToolDefinitions {
         assertion.put("value", prop("string", "Expected value"));
         assertion.put("exists", prop("boolean", "Default true; false expects no match"));
         assertion.put("count", prop("integer", "Expected number of matching nodes"));
-        assertion.put("visible", prop("boolean", "Expected visibility"));
+        assertion.put("visible", prop("boolean", "Expected visibility in the scene (a node in a hidden parent is not "
+                + "visible)"));
         assertion.put("enabled", prop("boolean", "Expected enabled state"));
         assertion.put("checked", prop("boolean", "Expected selected state"));
         assertion.put("selected", prop("boolean", "Expected selected state (toggles/lists)"));
@@ -287,7 +290,7 @@ final class ToolDefinitions {
         assertion.put("tooltip", prop("string", "Expected tooltip text"));
         assertion.put("accessibleText", prop("string", "Expected accessible text"));
         assertion.put("property", prop("string", "JavaFX property name to read"));
-        assertion.put("propertyValue", prop("string", "Expected property value"));
+        assertion.put("propertyValue", prop("string", "Expected property value (needs property)"));
         t.add(tool("fx_assert", Profile.CORE, Kind.READ, NOT_RECORDED,
                 (a, base) -> Assertions.assertNode(a),
                 "Check a node's state: exists, text, value, count, visible, enabled, checked, selection, "
@@ -296,6 +299,13 @@ final class ToolDefinitions {
     }
 
     private static void defineReplayTools(List<Entry> t) {
+        Map<String, Object> batchCall = new LinkedHashMap<>();
+        batchCall.put("type", "object");
+        batchCall.put("properties", props("tool", "string", "Tool name, e.g. fx_click",
+                "args", "object", "Arguments of that tool"));
+        batchCall.put("required", List.of("tool"));
+        Map<String, Object> batch = new LinkedHashMap<>();
+        batch.put("calls", Map.of("type", "array", "description", "List of {tool, args} objects", "items", batchCall));
         t.add(tool("fx_batch", Profile.CORE, Kind.WRITE, NOT_RECORDED,
                 (a, base) -> ToolHandlers.batch(a),
                 "Run several tool calls in one request, in order, on the same endpoint. calls is a list of "
@@ -304,7 +314,7 @@ final class ToolDefinitions {
                 + "one fails; the summary lists ok/FAIL per step and the result is an error when at least one "
                 + "failed. Nested fx_batch is rejected. Use fx_batch to keep a multi-step interaction compact; use "
                 + "separate calls when you need to inspect an intermediate result first.",
-                props("calls", "array", "List of {tool, args} objects"), "calls"));
+                batch, "calls"));
 
         t.add(tool("fx_record_start", Profile.STANDARD, Kind.LOCAL, NOT_RECORDED,
                 (a, base) -> Recorder.startRecording(a),
@@ -338,10 +348,14 @@ final class ToolDefinitions {
                 props("file", "string", "Plan JSON file", "stopOnError", "boolean", "Default true",
                         "delayMs", "integer", "Delay between steps in ms (default 300)",
                         "variables", "object", "Values for ${name} placeholders",
-                        "retries", "integer", "Retries per step (default 0)",
+                        "retries", "integer", "Retries per step (default 0). A step that changes the UI is repeated only after "
+                                + "errors that show nothing happened (NODE_NOT_FOUND, NODE_DISABLED, ...)",
                         "screenshotOnFailure", "boolean", "Save fxpilot/failure-step-N.png",
+                        "updateBaselines", "boolean", "Write the current screenshots as the new fx_screenshot_diff "
+                                + "baselines; without it a missing baseline fails the step (default false)",
                         "junitReport", "string", "Optional JUnit XML report path",
-                        "dryRun", "boolean", "Only check the plan and its variables; nothing is sent to the app",
+                        "dryRun", "boolean", "Only check the plan, its variables and that its tools exist and are "
+                                + "enabled; nothing is sent to the app",
                         "listSteps", "boolean", "Only list the steps (implies dryRun)")));
     }
 

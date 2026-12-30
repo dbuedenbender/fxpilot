@@ -15,6 +15,7 @@
  */
 package io.github.dbuedenbender.fxpilot;
 
+import io.github.dbuedenbender.fxpilot.internal.EndpointProof;
 import io.github.dbuedenbender.fxpilot.internal.Json;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -52,6 +53,7 @@ import java.util.function.Supplier;
  * rebinding. A token is required by default: leaving {@code fxpilot.token} / {@code FXPILOT_TOKEN} unset
  * behaves like {@code auto}, generates one and writes it to a per-user token file (see {@link TokenFile});
  * every request must send it in the {@code X-FxPilot-Token} header. {@code token=none} turns the check off.
+ * {@code GET /proof} needs no token: with it a client checks that the endpoint knows the token before sending it.
  * {@link #setNotes(String)} or {@code -Dfxpilot.notes=...} publish
  * application-specific hints (e.g. dangerous buttons) via /health. {@code fxpilot.auditFile} writes a JSONL
  * audit trail of write requests (see {@link AuditLog}).
@@ -75,6 +77,7 @@ public final class FxPilotServer {
     private static final int MAX_HTTP_THREADS = 8;
 
     private final ExecutorService executor;
+    private final RequestWatchdog watchdog = new RequestWatchdog();
     private Thread tokenCleanup;
     private final String token;
     private final boolean tokenFile;
@@ -102,7 +105,7 @@ public final class FxPilotServer {
                 }, new ThreadPoolExecutor.CallerRunsPolicy());
         pool.allowCoreThreadTimeOut(true);
         this.executor = pool;
-        server.setExecutor(executor);
+        server.setExecutor(task -> executor.execute(watchdog.watch(task)));
         server.createContext("/", new EndpointRouter(this)::handle);
     }
 
@@ -251,6 +254,7 @@ public final class FxPilotServer {
                 }
                 instance.server.stop(0);
                 instance.executor.shutdownNow();
+                instance.watchdog.shutdown();
             }
             instance = null;
             couldNotStart(port, e);
@@ -296,6 +300,8 @@ public final class FxPilotServer {
             }
             instance.server.stop(0);
             instance.executor.shutdownNow();
+            instance.watchdog.shutdown();
+            instance.audit.close();
             instance = null;
         }
     }
@@ -321,6 +327,31 @@ public final class FxPilotServer {
     void failed(String path, String code) {
         lastErrorCode = code;
         audit.error(path, code);
+    }
+
+    /** A request that failed before it was authenticated; anyone on the machine can send those. */
+    void rejected(String path, String code) {
+        lastErrorCode = code;
+        audit.rejected(path, code);
+    }
+
+    /**
+     * Answers a client's challenge without authentication, so the client can check that this process knows the
+     * token before it sends the token or any input. See {@link EndpointProof}.
+     */
+    Map<String, Object> proof(String nonce) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("apiVersion", API_VERSION);
+        if (token == null || token.isEmpty()) {
+            m.put("auth", "none");
+            return m;
+        }
+        if (!EndpointProof.validNonce(nonce)) {
+            throw new FxPilotException(400, Codes.BAD_REQUEST, "nonce must be 22 to 128 base64url characters");
+        }
+        m.put("auth", "token");
+        m.put("proof", EndpointProof.compute(token, server.getAddress().getPort(), nonce));
+        return m;
     }
 
     Map<String, Object> health() {

@@ -154,10 +154,13 @@ class McpProtocolTest {
             Map<?, ?> init = (Map<?, ?>) Json.parse(out.readLine());
             assertEquals(1L, init.get("id"));
             assertEquals("2025-06-18", ((Map<?, ?>) init.get("result")).get("protocolVersion"));
-            Map<?, ?> list = (Map<?, ?>) Json.parse(out.readLine());
+            // the two reads run in parallel and answer in any order
+            Map<?, ?> first = (Map<?, ?>) Json.parse(out.readLine());
+            Map<?, ?> second = (Map<?, ?>) Json.parse(out.readLine());
+            Map<?, ?> list = Long.valueOf(2).equals(first.get("id")) ? first : second;
             assertEquals(2L, list.get("id"));
             assertTrue(((List<?>) ((Map<?, ?>) list.get("result")).get("tools")).size() > 10);
-            Map<?, ?> call = (Map<?, ?>) Json.parse(out.readLine());
+            Map<?, ?> call = list == first ? second : first;
             assertEquals(3L, call.get("id"));
             Map<?, ?> result = (Map<?, ?>) call.get("result");
             assertEquals(true, result.get("isError"));

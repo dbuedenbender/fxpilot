@@ -24,7 +24,7 @@
 | `fx_wait_for`             | Waits until a node matches text/value/count/visible/enabled checks                  |
 | `fx_assert`               | Checks node state (text, value, visible, enabled, checked, existence, count)        |
 | `fx_batch`                | Runs several tool calls in one request                                             |
-| `fx_screenshot_diff`      | Pixel diff against a baseline PNG (visual regression, with tolerance)              |
+| `fx_screenshot_diff`      | Pixel diff against a baseline PNG (visual regression, with tolerance). A replay never creates or overwrites a baseline unless `updateBaselines=true` |
 | `fx_record_start`         | Starts recording a replayable plan (`source="agent"` default or `source="user"` for manual interactions) |
 | `fx_record_stop`          | Returns or writes the JSON plan (agent or user-interaction recording)              |
 | `fx_record_pause` / `fx_record_resume` | Pauses/resumes the active recording (pending text is flushed on pause) |
@@ -66,7 +66,7 @@ The extended tools are experimental in 1.x: their names and arguments may still 
 | `fx_drag` | Synthetic node-to-node drag and drop |
 | `fx_focus` | Move keyboard focus |
 | `fx_popup` / `fx_step` | Open/close popups; increment/decrement Slider, Spinner, DatePicker, ScrollBar |
-| `fx_text` | Clear, append, select range, caret, replace, copy/paste/cut |
+| `fx_text` | Clear, append, select range, caret, replace, copy/paste/cut (paste needs dangerous operations) |
 | `fx_select_rows` / `fx_selection` | Multi-select rows, select all or clear selection |
 | `fx_table` | Rows (filtered, paged, as a snapshot), diff against a snapshot, cells, cell clicks (double click starts the editor), lookup editors, edit/set, sort, columns, selection and scrolling in TableView/TreeTableView |
 | `fx_tree` | Expand/collapse one item or all items in TreeView/TreeTableView |
@@ -110,7 +110,13 @@ fx_batch(calls=[
 ])
 ```
 
-Tree tables: `fx_get_node` returns the visible rows (indented, `cell | cell`) and `rowCount`, so a tree that is collapsed only shows what is expanded. `fx_set_expanded` expands the parents automatically, and `fx_select` by row text also opens collapsed branches. If a tree has thousands of rows, `maxDepth` and `full` on `fx_get_tree` keep the output manageable.
+Tree tables: `fx_get_node` returns the visible rows (indented, `cell | cell`) and `rowCount`, so a tree that is collapsed only shows what is expanded. `fx_set_expanded` expands the parents automatically, and `fx_select` by row text also opens collapsed branches. Reading a tree never loads the children of a collapsed `TreeItem` that creates them on demand (one that overrides `getChildren()`), and `expandedItems` lists only items whose parents are expanded. A search by text looks through the loaded items first and then loads at most 1,000 collapsed branches (3 s); after that it fails and asks you to expand the parent branch first. If a tree has thousands of rows, `maxDepth` and `full` on `fx_get_tree` keep the output manageable.
+
+Lists and choices: `items` and `value` of a ComboBox, ChoiceBox or ListView are the `toString()` texts. When the user reads something else (a string converter or a cell factory), `fx_get_node` adds `shownItems` and `shownValue`. `fx_select(value=...)` accepts both and compares the `toString()` text first. An editable ComboBox takes a text that is no entry through its string converter; a text that the converter rejects gives `INVALID_VALUE`.
+
+Menus: `fx_click_menu`, `fx_menu` and `fx_context_menu` toggle a `CheckMenuItem` or `RadioMenuItem` before its handler runs, as a click in the open menu does. A radio item in a `ToggleGroup` stays selected when it is fired again.
+
+If a node cannot be read (e.g. the `toString()` of an application item throws), `fx_get_tree` reports it with `infoError` and still returns the other nodes. Clicking a disabled node still answers `done`, with a `warning`; pass `requireEnabled=true` to get `NODE_DISABLED` instead.
 
 ### Ambiguous selectors
 
@@ -163,6 +169,8 @@ fx_click(selector="releaseButton")
 fx_table(selector="orders", action="diff", snapshot="before", key="Order")
 → {"added": [], "removed": [], "changed": [{"key": "4711", "cells": {"State": {"before": "new", "after": "released"}}}], "unchanged": 41}
 ```
+
+**Setting cells.** `fx_table(action="cellSet")` converts `value` to the type of the column before it commits: with the string converter or the choices of the cell editor if there are any, otherwise as a number, `true`/`false`, enum constant or ISO date, following the values in the column. `INVALID_VALUE` means that the text does not fit, or that the type of an empty column is unknown; use the cell editor then.
 
 **Cell clicks and lookup editors.** `fx_table(action="click")` sends real mouse events into a cell: one click
 selects the row, `clicks=2` starts the cell editor (or opens what the application opens on a double click), and the

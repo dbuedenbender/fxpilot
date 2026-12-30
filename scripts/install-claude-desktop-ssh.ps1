@@ -8,25 +8,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "claude-desktop-config.ps1")
 
 if (-not (Get-Command $Ssh -ErrorAction SilentlyContinue)) {
     throw "SSH client '$Ssh' was not found. Pass -Ssh with the full path to ssh.exe if needed."
-}
-
-$configDir = Split-Path -Parent $ConfigPath
-if ($configDir) {
-    New-Item -ItemType Directory -Force $configDir | Out-Null
-}
-
-if (Test-Path $ConfigPath) {
-    $config = Get-Content -Raw $ConfigPath | ConvertFrom-Json
-    Copy-Item $ConfigPath "$ConfigPath.bak" -Force
-} else {
-    $config = [pscustomobject]@{}
-}
-
-if (-not $config.PSObject.Properties["mcpServers"]) {
-    $config | Add-Member -NotePropertyName "mcpServers" -NotePropertyValue ([pscustomobject]@{})
 }
 
 $sshArgs = @()
@@ -43,14 +28,7 @@ $entry = [pscustomobject]@{
     args = $sshArgs
 }
 
-if ($config.mcpServers.PSObject.Properties[$Name]) {
-    $config.mcpServers.$Name = $entry
-} else {
-    $config.mcpServers | Add-Member -NotePropertyName $Name -NotePropertyValue $entry
-}
-
-$json = $config | ConvertTo-Json -Depth 10
-[IO.File]::WriteAllText($ConfigPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+Set-ClaudeMcpServer -Path $ConfigPath -Name $Name -Entry $entry
 
 Write-Host "[fxpilot] registered '$Name' over SSH to $SshHost"
 Write-Host "[fxpilot] remote command: $RemoteWrapper"

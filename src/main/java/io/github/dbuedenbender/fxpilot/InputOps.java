@@ -42,6 +42,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Extended keyboard, clipboard, mouse, scroll and drag operations.
@@ -146,7 +147,7 @@ final class InputOps {
                     + "', use javafx KeyCode names like ENTER, TAB, ESCAPE, DOWN");
         }
         DenyList.checkKey(target, code, mods.shift, mods.control, mods.alt, mods.meta);
-        Event.fireEvent(target, keyEvent(KeyEvent.KEY_PRESSED, code, "", mods));
+        SelectionKeys.firePressed(target, keyEvent(KeyEvent.KEY_PRESSED, code, "", mods));
         String typed = mods.control || mods.alt || mods.meta ? null : typedCharacter(code, mods.shift);
         if (typed != null) {
             Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_TYPED, typed, "", KeyCode.UNDEFINED,
@@ -207,18 +208,33 @@ final class InputOps {
         int clicks = Params.bounded(p, "clicks", 1, 1, 10);
         Modifiers mods = parseModifiers(p.get("modifiers"));
         boolean fire = !"mouse".equalsIgnoreCase(Params.opt(p, "mode", "fire"));
-        return Params.action(p, n -> {
-            if (fire && button == MouseButton.PRIMARY && clicks == 1 && n instanceof ButtonBase) {
+        AtomicReference<String> disabled = new AtomicReference<>();
+        Map<String, Object> result = Params.action(p, n -> {
+            Policy.checkClick(n, button);
+            boolean fires = fire && button == MouseButton.PRIMARY && clicks == 1 && n instanceof ButtonBase;
+            if (n.isDisabled()) {
+                disabled.set(fires ? "The button is disabled, so its action did not run."
+                        : "The node is disabled; a user cannot click it.");
+            }
+            if (fires) {
                 n.requestFocus();
                 ((ButtonBase) n).fire();
                 return;
             }
             clickNode(n, button, clicks, mods);
         });
+        if (disabled.get() == null || !"done".equals(result.get("status"))) {
+            return result;
+        }
+        Map<String, Object> answer = new LinkedHashMap<>(result);
+        String warning = disabled.get() + " Wait until it is enabled, or pass requireEnabled=true to get an error instead.";
+        answer.merge("warning", warning, (first, second) -> first + " " + second);
+        return answer;
     }
 
     /** Click a node that was already resolved (table cells), so callers do not build a selector. */
     static void clickNode(Node node, String button, int clicks, String modifiers) {
+        Policy.checkClick(node, mouseButton(button));
         clickNode(node, mouseButton(button), clicks, parseModifiers(modifiers));
     }
 
@@ -346,6 +362,8 @@ final class InputOps {
             Node target = Selectors.find(Params.req(p, "target"), p.get("targetWithin"), p.get("targetNth"));
             DenyList.checkDenied(p.get("selector"), source);
             DenyList.checkDenied(p.get("target"), target);
+            Policy.checkClick(source, MouseButton.PRIMARY);
+            Policy.checkClick(target, MouseButton.PRIMARY);
             fireDrag(source, target, mods, Params.bounded(p, "steps", 10, 1, 200));
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("status", "done");

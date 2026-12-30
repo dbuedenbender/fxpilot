@@ -22,6 +22,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Assertion and wait checks shared by {@code fx_assert} and {@code fx_wait_for}.
@@ -43,9 +45,10 @@ final class Assertions {
         if (selector == null || String.valueOf(selector).isBlank()) {
             throw new RpcError(-32602, "selector is required");
         }
+        checkArguments("fx_assert", a);
         Evaluation e;
         try {
-            e = evaluate(a);
+            e = evaluate(a, false);
         } catch (java.io.IOException ex) {
             return Results.toolError("Cannot reach the app at " + EndpointClient.baseUrl(a.get("port")) + ": " + ex);
         }
@@ -71,6 +74,45 @@ final class Assertions {
         return result;
     }
 
+    /**
+     * Arguments without a meaning for the check that recorded plans and hand-written ones may carry; they were
+     * always ignored and stay legal.
+     */
+    private static final Set<String> METADATA = Set.of("timeoutMs", "sensitive", "comment", "description", "note");
+
+    /** Codes that say the node itself is gone; WINDOW_NOT_FOUND, UNKNOWN_ENDPOINT ... prove nothing about it. */
+    private static final Set<String> NODE_GONE = Set.of("NODE_NOT_FOUND", "STALE_UID");
+
+    /** A misspelled check (txt=...) must fail: ignoring it would report PASS for something never checked. */
+    static void checkArguments(String tool, Map<String, Object> a) {
+        Map<?, ?> schema = (Map<?, ?>) ToolCatalog.entry(tool).definition.get("inputSchema");
+        Map<?, ?> known = (Map<?, ?>) schema.get("properties");
+        List<String> unknown = new ArrayList<>();
+        for (String name : a.keySet()) {
+            if ("window".equals(name) && ReplayRunner.replaying()) {
+                // recorded by 1.x, which never used it; old plans must keep running
+                System.err.println("[fxpilot] " + tool + " ignores the argument window of the recorded step");
+            } else if (!known.containsKey(name) && !METADATA.contains(name)) {
+                unknown.add(name);
+            }
+        }
+        if (!unknown.isEmpty()) {
+            throw new RpcError(-32602, tool + " does not know the argument(s) " + String.join(", ", unknown)
+                    + "; nothing was checked. Known: " + new TreeSet<>(asStrings(known.keySet())));
+        }
+        if (a.get("propertyValue") != null && a.get("property") == null) {
+            throw new RpcError(-32602, "propertyValue needs property, the name of the property to compare");
+        }
+    }
+
+    private static List<String> asStrings(Set<?> keys) {
+        List<String> out = new ArrayList<>();
+        for (Object key : keys) {
+            out.add(String.valueOf(key));
+        }
+        return out;
+    }
+
     static final class Evaluation {
         final List<String> problems;
         final Integer count;
@@ -81,8 +123,11 @@ final class Assertions {
         }
     }
 
-    /** Runs the selector/count/state checks shared by fx_assert and fx_wait_for. */
-    static Evaluation evaluate(Map<String, Object> a) throws Exception {
+    /**
+     * Runs the selector/count/state checks shared by fx_assert and fx_wait_for. With {@code usable} (fx_wait_for)
+     * enabled=true also requires visibility, so that the wait ends when the node can be used.
+     */
+    static Evaluation evaluate(Map<String, Object> a, boolean usable) throws Exception {
         Object selector = a.get("selector");
         if (selector == null || String.valueOf(selector).isBlank()) {
             throw new RpcError(-32602, "selector is required");
@@ -121,7 +166,7 @@ final class Assertions {
         }
         if (needNode) {
             HttpResponse<String> r = EndpointClient.send("/node", ToolHandlers.withSelector(a), false, base);
-            if (r.statusCode() == 404) {
+            if (r.statusCode() == 404 && NODE_GONE.contains(EndpointClient.failure(404, r.body()).code)) {
                 if (expectExists) {
                     problems.add("node does not exist");
                 }
@@ -130,7 +175,7 @@ final class Assertions {
             } else if (a.get("exists") != null && !expectExists) {
                 problems.add("node exists but should not");
             } else if (hasState) {
-                checkState(a, Results.asMap(Json.parse(r.body())), expectedText, expectedValue, problems);
+                checkState(a, Results.asMap(Json.parse(r.body())), expectedText, expectedValue, usable, problems);
             }
         }
         if (a.get("property") != null) {
@@ -153,7 +198,9 @@ final class Assertions {
     }
 
     private static void checkState(Map<String, Object> a, Map<String, Object> node,
-            String expectedText, String expectedValue, List<String> problems) {
+            String expectedText, String expectedValue, boolean usable, List<String> problems) {
+        // an older endpoint may not send visibleInScene
+        boolean visible = Boolean.TRUE.equals(node.getOrDefault("visibleInScene", node.get("visible")));
         if (expectedText != null) {
             String actual = node.get("text") == null ? "" : String.valueOf(node.get("text"));
             if (!actual.equals(expectedText)) {
@@ -165,9 +212,8 @@ final class Assertions {
         }
         if (a.get("visible") != null) {
             boolean want = boolArg(a, "visible");
-            boolean actual = Boolean.TRUE.equals(node.get("visible"));
-            if (want != actual) {
-                problems.add("visible expected " + want + " but was " + actual);
+            if (want != visible) {
+                problems.add("visible expected " + want + " but was " + visible);
             }
         }
         if (a.get("enabled") != null) {
@@ -175,6 +221,8 @@ final class Assertions {
             boolean actual = !Boolean.TRUE.equals(node.get("disabled"));
             if (want != actual) {
                 problems.add("enabled expected " + want + " but was " + actual);
+            } else if (usable && want && !visible) {
+                problems.add("enabled expected true but the node is not visible");
             }
         }
         if (a.get("checked") != null) {

@@ -167,8 +167,9 @@ final class Actions {
                     + " characters; use setText");
         }
         TextInputControl t = textInput(node);
+        DenyList.checkTyped(t, text);
         t.requestFocus();
-        t.positionCaret(t.getText().length());
+        t.positionCaret(t.getLength()); // getText() may be null
         for (int i = 0; i < text.length(); ) {
             int cp = text.codePointAt(i);
             String ch = new String(Character.toChars(cp));

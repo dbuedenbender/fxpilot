@@ -148,8 +148,19 @@ class JsonTest {
     }
 
     @Test
-    void rejectsIntegersOutsideTheLongRange() {
-        assertThrows(Json.ParseException.class, () -> Json.parse("99999999999999999999"));
+    void keepsIntegersOutsideTheLongRange() {
+        String big = "99999999999999999999";
+        assertEquals("{\"id\":" + big + ",\"low\":-" + big + "}", Json.write(Json.parse("{\"id\":" + big + ",\"low\":-" + big + "}")));
+        Number high = (Number) Json.parse(big);
+        assertEquals(Long.MAX_VALUE, high.longValue());
+        assertEquals(Integer.MAX_VALUE, high.intValue());
+        assertEquals(1e20, high.doubleValue());
+        Number low = (Number) Json.parse("-" + big);
+        assertEquals(Long.MIN_VALUE, low.longValue());
+        assertEquals(Integer.MIN_VALUE, low.intValue());
+        assertEquals(high, Json.parse(big));
+        assertEquals(high.hashCode(), Json.parse(big).hashCode());
+        assertEquals(Long.MIN_VALUE, Json.parse("-9223372036854775808"));
     }
 
     @Test

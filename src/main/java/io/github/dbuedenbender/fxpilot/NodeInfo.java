@@ -94,7 +94,13 @@ final class NodeInfo {
     /** {@code budget[0]} counts down per node; below zero means children were left out. */
     private static Map<String, Object> tree(Node node, boolean full, int depth, int maxDepth, int[] budget) {
         budget[0]--;
-        Map<String, Object> m = info(node);
+        Map<String, Object> m = new LinkedHashMap<>();
+        try {
+            describe(node, m);
+        } catch (RuntimeException e) {
+            // e.g. a toString() of an application item that throws; the rest of the tree is still useful
+            m.put("infoError", e.toString());
+        }
         if (depth >= maxDepth) {
             return m;
         }
@@ -155,7 +161,12 @@ final class NodeInfo {
                 }
             }
             if (node instanceof ComboBoxBase) {
-                m.put("value", str(((ComboBoxBase<?>) node).getValue()));
+                try {
+                    m.put("value", str(((ComboBoxBase<?>) node).getValue()));
+                } catch (RuntimeException e) {
+                    m.put("infoError", e.toString());
+                }
+                shownValue(node, m);
             }
             if (node instanceof Toggle) {
                 m.put("selected", ((Toggle) node).isSelected());
@@ -187,6 +198,11 @@ final class NodeInfo {
 
     static Map<String, Object> info(Node node) {
         Map<String, Object> m = new LinkedHashMap<>();
+        describe(node, m);
+        return m;
+    }
+
+    private static void describe(Node node, Map<String, Object> m) {
         m.put("type", Selectors.typeName(node));
         m.put("ref", Selectors.nodePath(node));
         m.put("uid", NodeRegistry.uid(node));
@@ -266,10 +282,12 @@ final class NodeInfo {
             ListView<?> lv = (ListView<?>) node;
             m.put("items", items(lv.getItems()));
             m.put("rowCount", size(lv.getItems()));
-            m.put("selectedIndex", lv.getSelectionModel().getSelectedIndex());
-            m.put("selectedIndices", new ArrayList<>(lv.getSelectionModel().getSelectedIndices()));
-            m.put("selectedItems", items(lv.getSelectionModel().getSelectedItems()));
+            MultipleSelectionModel<?> model = lv.getSelectionModel();
+            m.put("selectedIndex", TableInfo.selectedIndex(model));
+            m.put("selectedIndices", TableInfo.selectedIndices(model));
+            m.put("selectedItems", items(model == null ? null : model.getSelectedItems()));
         }
+        shownTexts(node, m);
         if (node instanceof TabPane) {
             List<Map<String, Object>> tabs = new ArrayList<>();
             for (Tab t : ((TabPane) node).getTabs()) {
@@ -282,7 +300,7 @@ final class NodeInfo {
                 tabs.add(tm);
             }
             m.put("tabs", tabs);
-            m.put("selectedIndex", ((TabPane) node).getSelectionModel().getSelectedIndex());
+            m.put("selectedIndex", TableInfo.selectedIndex(((TabPane) node).getSelectionModel()));
         }
         if ("javafx.scene.web.WebView".equals(node.getClass().getName())) {
             m.put("location", webViewLocation(node));
@@ -364,7 +382,24 @@ final class NodeInfo {
             m.put("onScreen", !javafx.stage.Screen.getScreensForRectangle(
                     b.getMinX(), b.getMinY(), b.getWidth(), b.getHeight()).isEmpty());
         }
-        return m;
+    }
+
+    /** The texts of the entries as the user reads them, next to the {@code toString()} texts, where they differ. */
+    private static void shownTexts(Node node, Map<String, Object> m) {
+        shownValue(node, m);
+        if (node instanceof ComboBox || node instanceof ChoiceBox || node instanceof ListView) {
+            List<String> shown = ItemTexts.shown(node);
+            if (shown != null) {
+                m.put("shownItems", shown);
+            }
+        }
+    }
+
+    private static void shownValue(Node node, Map<String, Object> m) {
+        String shown = node instanceof ComboBox || node instanceof ChoiceBox ? ItemTexts.shownValue(node) : null;
+        if (shown != null) {
+            m.put("shownValue", shown);
+        }
     }
 
     /**

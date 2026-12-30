@@ -18,7 +18,7 @@ const path = require("node:path");
 const VERSION = "1.3.0";
 const SHA256 = "cb74310e53525f340f7c8db1d69b7f671c0be9345ca3b3ecf477d19ad7237590";
 const FILE = "fxpilot-" + VERSION + ".jar";
-const URL = "https://repo1.maven.org/maven2/io/github/dbuedenbender/fxpilot/" + VERSION + "/" + FILE;
+const JAR_URL = "https://repo1.maven.org/maven2/io/github/dbuedenbender/fxpilot/" + VERSION + "/" + FILE;
 const java = process.env.FXPILOT_JAVA || "java";
 const DOWNLOAD_TIMEOUT_MS = 30000;
 
@@ -71,7 +71,13 @@ function download(url, file, redirects) {
           done(new Error("too many redirects for " + url));
           return;
         }
-        const next = new URL(response.headers.location, url).toString();
+        let next;
+        try {
+          next = new URL(response.headers.location, url).toString();
+        } catch (error) {
+          done(new Error("invalid redirect for " + url + ": " + error.message));
+          return;
+        }
         download(next, file, redirects - 1).then(() => done(), done);
         return;
       }
@@ -108,10 +114,10 @@ async function ensureJar() {
   const temp = jar + ".download-" + process.pid + "-" + crypto.randomBytes(6).toString("hex");
   console.error("[fxpilot] downloading " + FILE + " from Maven Central ...");
   try {
-    await download(URL, temp, 5);
+    await download(JAR_URL, temp, 5);
     const actual = sha256(temp);
     if (actual !== SHA256) {
-      throw new Error("SHA-256 mismatch for " + URL + ": expected " + SHA256 + ", got " + actual);
+      throw new Error("SHA-256 mismatch for " + JAR_URL + ": expected " + SHA256 + ", got " + actual);
     }
     fs.renameSync(temp, jar);
   } catch (error) {
@@ -146,9 +152,14 @@ function start(jar) {
   });
 }
 
-ensureJar()
-  .then(start)
-  .catch((error) => {
-    console.error("[fxpilot] " + error.message);
-    process.exit(1);
-  });
+if (require.main === module) {
+  ensureJar()
+    .then(start)
+    .catch((error) => {
+      console.error("[fxpilot] " + error.message);
+      process.exit(1);
+    });
+}
+
+// for src/test/node/plugin-launcher.test.js
+module.exports = { download };

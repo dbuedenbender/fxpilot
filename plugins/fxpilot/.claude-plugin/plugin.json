@@ -26,14 +26,14 @@
     "fxpilot_token": {
       "type": "string",
       "title": "Static token (optional)",
-      "description": "Only for an app started with token=<secret>; leave empty for the generated token file",
+      "description": "Only for an app started with token=<secret>; leave empty for the generated token file. From 1.4, none accepts an app started with token=none",
       "sensitive": true,
       "required": false
     },
     "fxpilot_tools": {
       "type": "string",
       "title": "Tool profile",
-      "description": "Leave empty to list the 17 core tools (standard tools stay callable and replayable); standard lists record/replay, table, menu and window tools (44); all lists every tool (60)",
+      "description": "From 1.4, empty lists the 17 core tools (standard tools stay callable and replayable); up to 1.3, empty means standard. standard lists record/replay, table, menu and window tools (44); all lists every tool (60)",
       "required": false
     },
     "java": {

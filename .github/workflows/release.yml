@@ -1,5 +1,8 @@
 name: release
 
+# check -> build -> deploy -> mcpb -> release. Only "deploy" sees the Central and GPG secrets, and only "release" may
+# write to the repository; the npm packages of the MCPB packer run in a job with neither. When a later job fails, use
+# "Re-run failed jobs": it continues with the jars that were deployed. See docs/maven-central.md.
 on:
   push:
     tags: [ 'v*' ]
@@ -8,13 +11,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+
 jobs:
-  publish:
+  check:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -27,6 +31,7 @@ jobs:
       - name: Ref must be the release tag
         # A workflow_dispatch from a branch used to skip this check and deploy whatever main had; only the
         # tag that matches project.version may publish.
+        id: version
         run: |
           VERSION="$(./mvnw -q -DforceStdout help:evaluate -Dexpression=project.version)"
           echo "ref=${GITHUB_REF_TYPE} '${GITHUB_REF_NAME}', project.version=${VERSION}"
@@ -34,6 +39,35 @@ jobs:
             echo "::error::A release publishes only the tag v${VERSION}; this run is ${GITHUB_REF_TYPE} '${GITHUB_REF_NAME}'. Push the tag, or dispatch the workflow with --ref v${VERSION}."
             exit 1
           fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Release must not be published yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          STATE="$(bash .github/release-state.sh "${GITHUB_REF_NAME}")"
+          if [ "$STATE" = published ]; then
+            echo "::error::The GitHub release ${GITHUB_REF_NAME} is already published; its assets are not replaced. Release a new version instead."
+            exit 1
+          fi
+
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yml
+
+  deploy:
+    needs: [ check, build ]
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.central.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
 
       - name: Check Central credentials
         id: central
@@ -45,7 +79,7 @@ jobs:
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Maven Central secrets are not configured; publishing is skipped."
+            echo "::notice::Maven Central publishing skipped because secrets are missing."
           fi
 
       - name: Import GPG key
@@ -74,10 +108,6 @@ jobs:
           </settings>
           EOF
 
-      - name: Resolve version
-        id: version
-        run: echo "version=$(./mvnw -q -DforceStdout help:evaluate -Dexpression=project.version)" >> "$GITHUB_OUTPUT"
-
       - name: Deploy to Central Portal
         if: steps.central.outputs.enabled == 'true'
         env:
@@ -85,14 +115,81 @@ jobs:
         # sbom adds target/bom.json; the release artifacts are attached to the GitHub release below.
         run: ./mvnw -B -Prelease,sbom deploy
 
-      - name: Build MCPB bundle
+      - name: Keep the deployed files for the next jobs
         if: steps.central.outputs.enabled == 'true'
-        run: bash scripts/build-mcpb.sh "${{ steps.version.outputs.version }}" target/fxpilot.jar
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: maven
+          path: |
+            target/fxpilot.jar
+            target/fxpilot-sources.jar
+            target/fxpilot-javadoc.jar
+            target/bom.json
+            target/*.asc
+          if-no-files-found: error
+          overwrite: true
+
+  mcpb:
+    needs: [ check, deploy ]
+    if: needs.deploy.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: maven
+          path: target
+
+      - name: Build MCPB bundle
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: bash scripts/build-mcpb.sh "$VERSION" target/fxpilot.jar
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mcpb
+          path: target/*.mcpb
+          if-no-files-found: error
+          overwrite: true
+
+  release:
+    needs: [ check, deploy, mcpb ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: maven
+          path: target
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mcpb
+          path: target
+
+      - name: Bundle must contain the deployed files only
+        run: |
+          MCPB="target/fxpilot-$VERSION.mcpb"
+          unzip -p "$MCPB" fxpilot.jar | cmp - target/fxpilot.jar
+          unzip -p "$MCPB" server/index.js | cmp - mcpb/server/index.js
+          diff <(unzip -Z1 "$MCPB" | sort) <(printf '%s\n' fxpilot.jar icon.png manifest.json server/index.js)
 
       - name: Collect release artifacts
-        if: steps.central.outputs.enabled == 'true'
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
           OUT="release/$VERSION"
           mkdir -p "$OUT"
           cp target/fxpilot.jar target/fxpilot-sources.jar target/fxpilot-javadoc.jar "$OUT/"
@@ -107,42 +204,40 @@ jobs:
           sha256sum *.jar *.mcpb fxpilot-sbom.json > SHA256SUMS
 
       - name: Install cosign
-        if: steps.central.outputs.enabled == 'true'
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Sign release jars and SBOM
-        if: steps.central.outputs.enabled == 'true'
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          for f in release/$VERSION/*.jar release/$VERSION/*.mcpb release/$VERSION/fxpilot-sbom.json; do
+          for f in "release/$VERSION"/*.jar "release/$VERSION"/*.mcpb "release/$VERSION/fxpilot-sbom.json"; do
             cosign sign-blob --yes --bundle "$f.bundle" "$f"
           done
 
       - name: Attest build provenance
-        if: steps.central.outputs.enabled == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: 'release/${{ steps.version.outputs.version }}/*'
+          subject-path: 'release/${{ needs.check.outputs.version }}/*'
 
       - name: Attach to the GitHub release
-        if: steps.central.outputs.enabled == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 \
-            || gh release create "${GITHUB_REF_NAME}" --draft --title "FxPilot ${GITHUB_REF_NAME#v}" --notes-file CHANGELOG.md
+          case "$(bash .github/release-state.sh "${GITHUB_REF_NAME}")" in
+            absent)
+              gh release create "${GITHUB_REF_NAME}" --draft --title "FxPilot ${VERSION}" --notes-file CHANGELOG.md
+              ;;
+            draft)
+              echo "Continuing the draft of an earlier run; its assets are replaced."
+              ;;
+            *)
+              echo "::error::The GitHub release ${GITHUB_REF_NAME} is published (or its state is unknown); nothing was uploaded."
+              exit 1
+              ;;
+          esac
           gh release upload "${GITHUB_REF_NAME}" "release/$VERSION"/* --clobber
 
-      - name: Central publishing skipped
-        if: steps.central.outputs.enabled != 'true'
-        run: echo "::notice::Maven Central publishing skipped because secrets are missing."
-
       - name: Remind to pin the launcher scripts
-        if: steps.central.outputs.enabled == 'true'
         run: |
-          VERSION="$(./mvnw -q -DforceStdout help:evaluate -Dexpression=project.version)"
           PINNED="$(grep -m1 -oE '^DEFAULT_VERSION="[^"]+"' scripts/fxpilot-mcp.sh | cut -d'"' -f2)"
           if [ "$PINNED" != "$VERSION" ]; then
-            echo "::warning::The launchers still pin $PINNED. After the deployment is published in the Central Portal, run scripts/pin-release.sh $VERSION and commit the change."
+            echo "::warning::The launchers still pin $PINNED. After the deployment is published in the Central Portal and the GitHub release is published, run scripts/pin-release.sh $VERSION and commit the change."
           fi
