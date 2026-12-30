@@ -37,19 +37,22 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.input.Mnemonic;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
 import javafx.stage.Window;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
  * Selector patterns from {@code fxpilot.deny}. A node (or one of its ancestors) matching any
- * pattern cannot be driven, which turns the advisory notes into a real lock. Besides direct actions
- * this also covers the indirect ways to trigger a control: keys that reach a denied focus owner,
- * ENTER/ESCAPE on a denied default/cancel button, accelerators of denied menu items, mnemonics
- * (ALT+letter) of denied controls, menu and
- * context-menu entries, and robot clicks at the coordinates of a denied node.
+ * pattern cannot be driven. Besides direct actions this also covers the indirect ways to trigger a
+ * control: keys that reach a denied focus owner, ENTER/ESCAPE on a denied default/cancel button,
+ * accelerators of denied menu items, mnemonics (ALT+letter) of denied controls, menu and context-menu
+ * entries (also through their skin nodes and with ENTER/SPACE in an open menu), keys that select a denied
+ * tab, toggle or accordion pane ({@link SelectionKeys}), and robot clicks at the coordinates of a denied
+ * node. docs/security.md lists what it does not cover.
  */
 final class DenyList {
 
@@ -71,40 +74,56 @@ final class DenyList {
         if (patterns.isEmpty() || node == null) {
             return;
         }
-        for (Node n = node; n != null; n = n.getParent()) {
+        for (Node n = node; n != null; n = SkinNodes.container(n)) {
             for (String pattern : patterns) {
                 if (matches(pattern, n.getId(), n.getStyleClass(), text(n), Selectors.typeName(n))) {
                     throw denied("Node '" + selector + "'", pattern);
                 }
+            }
+            MenuItem item = SkinNodes.menuItem(n);
+            if (item != null) {
+                matchMenuItem(item);
+            }
+            Tab tab = SkinNodes.tab(n);
+            if (tab != null) {
+                matchTab(tab);
             }
         }
     }
 
     /** Menu items are no nodes; {@code #id}, {@code .styleClass} and {@code text=} apply to them and their parent menus. */
     static void checkMenuItem(MenuItem item) {
-        List<String> patterns = denyPatterns;
-        if (patterns.isEmpty() || item == null) {
+        if (denyPatterns.isEmpty() || item == null) {
             return;
         }
+        matchMenuItem(item);
         for (MenuItem i = item; i != null; i = i.getParentMenu()) {
-            for (String pattern : patterns) {
+            if (i.getParentPopup() != null) {
+                checkDenied("owner of menu item '" + item.getText() + "'", SkinNodes.owner(i.getParentPopup()));
+            }
+        }
+    }
+
+    private static void matchMenuItem(MenuItem item) {
+        for (MenuItem i = item; i != null; i = i.getParentMenu()) {
+            for (String pattern : denyPatterns) {
                 if (matches(pattern, i.getId(), i.getStyleClass(), i.getText(), i.getClass().getSimpleName())) {
                     throw denied("Menu item '" + item.getText() + "'", pattern);
                 }
             }
         }
-        ContextMenu popup = item.getParentPopup();
-        if (popup != null) {
-            Node owner = popup.getOwnerNode();
-            checkDenied("owner of menu item '" + item.getText() + "'", owner);
+        for (Tab tab : SkinNodes.overflowTabs(item)) {
+            matchTab(tab);
         }
     }
 
     /**
      * A key event can fire more than its target: ENTER/ESCAPE reach the scene's default/cancel button
-     * and key combinations trigger menu accelerators. All of them must be allowed.
+     * and key combinations trigger menu accelerators. All of them must be allowed. Keys that paste must also be
+     * allowed by {@code fxpilot.dangerous}.
      */
     static void checkKey(Node target, KeyCode code, boolean shift, boolean control, boolean alt, boolean meta) {
+        Policy.checkKey(target, code, shift, control, meta);
         if (denyPatterns.isEmpty() || target == null) {
             return;
         }
@@ -112,6 +131,11 @@ final class DenyList {
         Scene scene = target.getScene();
         if (scene == null) {
             return;
+        }
+        if (code == KeyCode.ENTER || code == KeyCode.SPACE) {
+            for (Node item : SkinNodes.chosenMenuItems(target)) {
+                checkDenied("focused menu item", item);
+            }
         }
         if (code == KeyCode.ENTER || code == KeyCode.ESCAPE) {
             for (Node n : all(scene.getRoot())) {
@@ -169,6 +193,19 @@ final class DenyList {
         // Scene accelerators are plain Runnables without a target node, so they cannot be matched to a pattern.
     }
 
+    /** Typed characters are key presses too, so they can match an accelerator without modifiers. */
+    static void checkTyped(Node target, String text) {
+        if (denyPatterns.isEmpty()) {
+            return;
+        }
+        text.codePoints().distinct().forEach(cp -> {
+            KeyCode code = KeyCode.getKeyCode(new String(Character.toChars(cp)).toUpperCase(Locale.ROOT));
+            if (code != null) {
+                checkKey(target, code, false, false, false, false);
+            }
+        });
+    }
+
     private static void checkColumns(List<? extends TableColumnBase<?, ?>> columns, KeyEvent event, Node owner) {
         for (TableColumnBase<?, ?> column : columns) {
             if (column.getContextMenu() != null) {
@@ -192,23 +229,27 @@ final class DenyList {
 
     /** Tabs are no nodes; {@code #id}, {@code .styleClass} and {@code text=} apply to them, and to their TabPane. */
     static void checkTab(Tab tab, TabPane pane) {
-        List<String> patterns = denyPatterns;
-        if (patterns.isEmpty()) {
+        if (denyPatterns.isEmpty()) {
             return;
         }
-        for (String pattern : patterns) {
+        matchTab(tab);
+        checkDenied("TabPane of tab '" + tab.getText() + "'", pane);
+    }
+
+    private static void matchTab(Tab tab) {
+        for (String pattern : denyPatterns) {
             if (matches(pattern, tab.getId(), tab.getStyleClass(), tab.getText(), tab.getClass().getSimpleName())) {
                 throw denied("Tab '" + tab.getText() + "'", pattern);
             }
         }
-        checkDenied("TabPane of tab '" + tab.getText() + "'", pane);
     }
 
     /**
      * Guards a robot click at scene coordinates of {@code window}. The robot clicks the real screen, so a
      * point outside the scene could hit another window or application and is always rejected. Inside, every
      * showing window at that screen position counts (popups and dialogs lie on top of their owner), and
-     * the deepest node under the point must not be denied in any of them.
+     * the deepest node under the point must not be denied in any of them, nor close a tab or paste while
+     * {@code fxpilot.dangerous=false}.
      */
     static void checkPoint(Window window, double sceneX, double sceneY) {
         Scene scene = window.getScene();
@@ -217,7 +258,7 @@ final class DenyList {
             throw new FxPilotException(400, Codes.INVALID_VALUE, "Point " + sceneX + "," + sceneY
                     + " is outside the window's scene (" + scene.getWidth() + "x" + scene.getHeight() + ")");
         }
-        if (denyPatterns.isEmpty()) {
+        if (denyPatterns.isEmpty() && Policy.dangerousAllowed()) {
             return;
         }
         double screenX = window.getX() + scene.getX() + sceneX;
@@ -230,7 +271,9 @@ final class DenyList {
             double x = screenX - w.getX() - s.getX();
             double y = screenY - w.getY() - s.getY();
             if (x >= 0 && y >= 0 && x < s.getWidth() && y < s.getHeight()) {
-                checkDenied("node at " + sceneX + "," + sceneY, nodeAt(s.getRoot(), x, y));
+                Node node = nodeAt(s.getRoot(), x, y);
+                checkDenied("node at " + sceneX + "," + sceneY, node);
+                Policy.checkClick(node, MouseButton.PRIMARY);
             }
         }
     }

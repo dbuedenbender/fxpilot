@@ -1,0 +1,105 @@
+/*
+ * Copyright 2026 FxPilot contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.dbuedenbender.fxpilot.mcp;
+
+import io.github.dbuedenbender.fxpilot.FxPilotServer;
+import io.github.dbuedenbender.fxpilot.TestEndpoint;
+import io.github.dbuedenbender.fxpilot.TestUi;
+import io.github.dbuedenbender.fxpilot.internal.Json;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Recording against the real endpoint: uid= selectors become stable, pending answers name their target. */
+class RecordingUidUiTest {
+
+    private int port;
+
+    @BeforeEach
+    void start() throws Exception {
+        ToolCatalog.configure(ToolCatalog.Profile.STANDARD, true);
+        System.setProperty("fxpilot.token", "none");
+        TestUi.show();
+        FxPilotServer.start(0, "none");
+        port = TestEndpoint.port();
+    }
+
+    @AfterEach
+    void stop() throws Exception {
+        if (Recorder.isRecording()) {
+            Recorder.discardRecording(Map.of());
+        }
+        FxPilotServer.stop();
+        System.clearProperty("fxpilot.token");
+    }
+
+    private String ok(String tool, Object... kv) throws Exception {
+        Map<String, Object> args = new LinkedHashMap<>();
+        for (int i = 0; i < kv.length; i += 2) {
+            args.put((String) kv[i], kv[i + 1]);
+        }
+        args.put("port", port);
+        Map<String, Object> r = ToolCatalog.callTool(tool, args);
+        assertFalse(Boolean.TRUE.equals(r.get("isError")), tool + ": " + Results.textOf(r));
+        return Results.textOf(r);
+    }
+
+    private String uid(String selector) throws Exception {
+        return "uid=" + ((Map<?, ?>) Json.parse(ok("fx_get_node", "selector", selector))).get("uid");
+    }
+
+    @Test
+    void uidSelectorsAreRecordedAsSelectorsThatSurviveARestart() throws Exception {
+        String okButton = uid("okButton");
+        String twinB = uid("id=twin@1");
+        String icon = uid("tooltip=Move up");
+        ok("fx_record_start");
+        ok("fx_click", "selector", okButton, "within", uid("buttons"));
+        ok("fx_click", "selector", twinB);
+        ok("fx_click", "selector", icon);
+        ok("fx_assert", "selector", okButton, "enabled", true);
+        ok("fx_wait_for", "selector", okButton);
+        Map<?, ?> plan = (Map<?, ?>) Json.parse(ok("fx_record_stop"));
+        String json = Json.write(plan);
+        assertFalse(json.contains("uid="), json);
+        List<?> steps = (List<?>) plan.get("steps");
+        assertEquals(Map.of("selector", "id=okButton"), ((Map<?, ?>) steps.get(0)).get("args"));
+        assertEquals(Map.of("selector", "id=twin@1"), ((Map<?, ?>) steps.get(1)).get("args"));
+        assertEquals("id=okButton", ((Map<?, ?>) ((Map<?, ?>) steps.get(3)).get("args")).get("selector"));
+
+        TestUi.show();
+        java.nio.file.Path file = java.nio.file.Path.of("target", "mcp-test", "uid-ui-plan.json");
+        java.nio.file.Files.createDirectories(file.getParent());
+        java.nio.file.Files.writeString(file, json);
+        assertTrue(ok("fx_replay", "file", file.toString(), "delayMs", 0).contains("status=PASS"));
+    }
+
+    @Test
+    void aPendingAnswerSaysWhetherItsTargetIsAPasswordField() throws Exception {
+        Map<?, ?> pending = (Map<?, ?>) Json.parse(ok("fx_click", "selector", "openAlert"));
+        assertEquals("pending", pending.get("status"));
+        assertEquals(false, ((Map<?, ?>) pending.get("node")).get("redacted"));
+        ok("fx_window", "window", "title:Please confirm", "action", "dismiss");
+    }
+}

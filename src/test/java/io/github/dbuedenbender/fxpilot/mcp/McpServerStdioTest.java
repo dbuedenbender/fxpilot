@@ -29,6 +29,7 @@ import java.io.PrintStream;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -67,51 +68,57 @@ class McpServerStdioTest {
         BufferedReader out = new BufferedReader(new InputStreamReader(
                 new ByteArrayInputStream(bytes.toByteArray()), StandardCharsets.UTF_8));
 
-        Map<?, ?> parseError = response(out);
-        assertNull(parseError.get("id"));
-        assertEquals(-32700, errorCode(parseError), "malformed JSON is a parse error");
+        // replies come as soon as they are ready, so clients (and this test) match them by id
+        Map<Object, Map<?, ?>> replies = new HashMap<>();
+        List<Integer> withoutId = new ArrayList<>();
+        for (int i = 0; i < 11; i++) {
+            Map<?, ?> reply = response(out);
+            if (reply.get("id") == null) {
+                withoutId.add(errorCode(reply));
+            } else {
+                replies.put(reply.get("id"), reply);
+            }
+        }
+        withoutId.sort(null);
+        assertEquals(List.of(-32700, -32600), withoutId, "malformed JSON, and a batch without a protocol that has them");
 
-        Map<?, ?> unknownMethod = response(out);
+        Map<?, ?> unknownMethod = replies.get(1L);
         assertEquals(1L, unknownMethod.get("id"));
         assertEquals(-32601, errorCode(unknownMethod), "unknown methods are method-not-found");
 
-        Map<?, ?> ping = response(out);
+        Map<?, ?> ping = replies.get(2L);
         assertEquals(2L, ping.get("id"));
         assertTrue(((Map<?, ?>) ping.get("result")).isEmpty());
 
-        Map<?, ?> unknownTool = response(out);
+        Map<?, ?> unknownTool = replies.get(3L);
         assertEquals(3L, unknownTool.get("id"));
         assertEquals(-32602, errorCode(unknownTool));
         assertTrue(String.valueOf(errorMessage(unknownTool)).contains("Unknown tool"));
 
-        Map<?, ?> badArguments = response(out);
+        Map<?, ?> badArguments = replies.get(4L);
         assertEquals(4L, badArguments.get("id"));
         assertEquals(-32602, errorCode(badArguments), "arguments that are no object are invalid params");
         assertTrue(String.valueOf(errorMessage(badArguments)).contains("expected a JSON object"));
 
-        Map<?, ?> badParams = response(out);
+        Map<?, ?> badParams = replies.get(5L);
         assertEquals(5L, badParams.get("id"));
         assertEquals(-32602, errorCode(badParams));
 
-        Map<?, ?> list = response(out);
+        Map<?, ?> list = replies.get(6L);
         assertEquals(6L, list.get("id"));
         assertTrue(((List<?>) ((Map<?, ?>) list.get("result")).get("tools")).size() > 10);
 
-        Map<?, ?> noMethod = response(out);
+        Map<?, ?> noMethod = replies.get(7L);
         assertEquals(7L, noMethod.get("id"));
         assertEquals(-32600, errorCode(noMethod), "a request without method is an invalid request");
 
-        Map<?, ?> numericMethod = response(out);
+        Map<?, ?> numericMethod = replies.get(8L);
         assertEquals(8L, numericMethod.get("id"));
         assertEquals(-32600, errorCode(numericMethod));
 
-        Map<?, ?> numericName = response(out);
+        Map<?, ?> numericName = replies.get(9L);
         assertEquals(9L, numericName.get("id"));
         assertEquals(-32602, errorCode(numericName));
-
-        Map<?, ?> array = response(out);
-        assertNull(array.get("id"));
-        assertEquals(-32600, errorCode(array), "batches are not part of MCP");
 
         assertNull(out.readLine(), "the server must not send unsolicited lines");
     }

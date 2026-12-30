@@ -3,7 +3,9 @@
 mvnw text eol=lf
 gradlew text eol=lf
 *.sh text eol=lf
-mvnw.cmd text eol=crlf
 *.cmd text eol=crlf
 *.bat text eol=crlf
 *.ps1 text eol=crlf
+# Dependabot commits mvnw.cmd as the wrapper plugin writes it, with CRLF in the blob. Without conversion Git keeps
+# the bytes either way; "text" would report the file as modified in every fresh clone. Must stay below *.cmd.
+mvnw.cmd -text -eol whitespace=cr-at-eol

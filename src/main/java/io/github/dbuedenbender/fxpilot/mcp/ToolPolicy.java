@@ -15,6 +15,9 @@
  */
 package io.github.dbuedenbender.fxpilot.mcp;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -155,11 +158,40 @@ final class ToolPolicy {
                 && ("fx_window".equals(name) || "fx_tab".equals(name)
                         || "fx_exec".equals(name) && ("window".equals(op) || "tab".equals(op)));
         boolean readsClipboard = "fx_clipboard".equals(name) && !"set".equalsIgnoreCase(action)
-                || "fx_exec".equals(name) && "clipboardGet".equals(op);
+                || "fx_exec".equals(name) && "clipboardGet".equals(op)
+                || pastes(name, op, "fx_exec".equals(name) ? nested : a, action);
         boolean blocked = "fx_exec".equals(name) && (DANGEROUS_OPS.contains(op) || WEB_SCRIPT_OPS.contains(op))
                 || closes || readsClipboard;
         return blocked ? name + (op == null ? "" : " op=" + op) + (action == null ? "" : " action=" + action)
                 + " is disabled (FXPILOT_DANGEROUS=false)" : null;
+    }
+
+    /** Pasting makes the clipboard readable; like the endpoint this covers the text action and the paste keys. */
+    private static boolean pastes(String name, String op, Map<String, Object> args, String action) {
+        boolean exec = "fx_exec".equals(name);
+        if ("fx_text".equals(name) || exec && "textAction".equals(op)) {
+            return "paste".equalsIgnoreCase(action);
+        }
+        String keys;
+        if ("fx_hotkey".equals(name) || exec && "hotkey".equals(op)) {
+            keys = Results.str(args.get("keys"));
+        } else if ("fx_press_key".equals(name) || exec && "pressKey".equals(op)) {
+            keys = Results.str(args.get("modifiers")) + "+" + Results.str(args.get("key"));
+        } else {
+            return false;
+        }
+        if (keys == null) {
+            return false;
+        }
+        String[] parts = keys.trim().toUpperCase(Locale.ROOT).split("[,+\\s]+");
+        Set<String> modifiers = new HashSet<>(Arrays.asList(parts).subList(0, Math.max(0, parts.length - 1)));
+        switch (parts.length == 0 ? "" : parts[parts.length - 1]) {
+            case "PASTE": return true;
+            case "INSERT": return modifiers.contains("SHIFT");
+            case "V":
+                return !Collections.disjoint(modifiers, Set.of("CTRL", "CONTROL", "META", "CMD", "COMMAND", "WIN"));
+            default: return false;
+        }
     }
 
     /** FXPILOT_DANGEROUS check without the profile check, for replayed steps; null when allowed. */

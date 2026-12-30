@@ -24,6 +24,33 @@ updates:
     ignore:
       - dependency-name: "org.openjfx:javafx-controls"
         update-types: ["version-update:semver-major"]
+  - package-ecosystem: maven
+    directory: /examples/modular-demo
+    schedule:
+      interval: weekly
+    groups:
+      modular-demo-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "org.openjfx:javafx-controls"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: gradle
+    directory: /examples/gradle-app
+    schedule:
+      interval: weekly
+    groups:
+      gradle-app-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: npm
+    directory: /mcpb
+    schedule:
+      interval: weekly
+    groups:
+      mcpb-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

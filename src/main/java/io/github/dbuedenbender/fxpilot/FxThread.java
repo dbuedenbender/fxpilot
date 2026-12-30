@@ -20,6 +20,7 @@ import javafx.scene.Node;
 
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -29,7 +30,8 @@ import java.util.function.Consumer;
  */
 final class FxThread {
 
-    private static final long QUERY_TIMEOUT_MS = 10_000;
+    /** How long a query may take, and how long an action may wait for the FX thread to start it. Tests shorten it. */
+    static volatile long queryTimeoutMs = 10_000;
     static final long ACTION_WAIT_MS = 2_000;
     /** How long {@link #pending()} waits for the nested event loop of a modal dialog to answer. */
     private static final long DIALOG_QUERY_MS = 1_000;
@@ -43,9 +45,63 @@ final class FxThread {
     private FxThread() {
     }
 
-    /** True while the FX thread is executing work triggered by FxPilot itself. */
+    /**
+     * Work handed to the FX thread. The caller either sees it start or takes it back with {@link #cancel()};
+     * exactly one of the two wins, so work that was reported as not started never runs later.
+     */
+    private static final class Task<T> implements Runnable {
+        private static final int QUEUED = 0;
+        private static final int STARTED = 1;
+        private static final int CANCELLED = 2;
+
+        private final AtomicInteger state = new AtomicInteger(QUEUED);
+        private final CountDownLatch started = new CountDownLatch(1);
+        private final CompletableFuture<T> done = new CompletableFuture<>();
+        private final Callable<T> work;
+
+        Task(Callable<T> work) {
+            this.work = work;
+        }
+
+        static <T> Task<T> submit(Callable<T> work) {
+            Task<T> task = new Task<>(work);
+            runLater(task);
+            return task;
+        }
+
+        @Override
+        public void run() {
+            if (!state.compareAndSet(QUEUED, STARTED)) {
+                return;
+            }
+            started.countDown();
+            try {
+                done.complete(synthetic(work));
+            } catch (Throwable t) {
+                done.completeExceptionally(t);
+            }
+        }
+
+        /** True if the work had not started; it will not run any more. */
+        boolean cancel() {
+            return state.compareAndSet(QUEUED, CANCELLED);
+        }
+    }
+
+    /**
+     * True while the FX thread is executing work triggered by FxPilot itself, but not for the events that a dialog
+     * opened by that work dispatches in its nested event loop: those come from the user.
+     */
     static boolean isSynthetic() {
-        return Boolean.TRUE.equals(SYNTHETIC.get());
+        return Boolean.TRUE.equals(SYNTHETIC.get()) && !inNestedEventLoop();
+    }
+
+    /** Whether an event loop was entered since the innermost {@link #synthetic} call; there is no public API for it. */
+    private static boolean inNestedEventLoop() {
+        return StackWalker.getInstance().walk(frames -> frames
+                .takeWhile(f -> !(f.getMethodName().equals("synthetic")
+                        && f.getClassName().equals(FxThread.class.getName())))
+                .anyMatch(f -> f.getMethodName().equals("enterNestedEventLoop")));
     }
 
     private static <T> T synthetic(Callable<T> task) throws Exception {
@@ -81,7 +137,7 @@ final class FxThread {
     }
 
     static <T> T query(Callable<T> task) {
-        return query(task, QUERY_TIMEOUT_MS);
+        return query(task, queryTimeoutMs);
     }
 
     private static <T> T query(Callable<T> task, long timeoutMs) {
@@ -94,19 +150,15 @@ final class FxThread {
                 throw new RuntimeException(e);
             }
         }
-        CompletableFuture<T> future = new CompletableFuture<>();
-        runLater(() -> {
-            try {
-                future.complete(synthetic(task));
-            } catch (Throwable t) {
-                future.completeExceptionally(t);
-            }
-        });
+        Task<T> running = Task.submit(task);
         try {
-            return future.get(timeoutMs, TimeUnit.MILLISECONDS);
+            return running.done.get(timeoutMs, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
-            throw new FxPilotException(504, Codes.FX_THREAD_TIMEOUT, "FX thread did not respond within " + timeoutMs + " ms");
+            boolean cancelled = running.cancel();
+            throw new FxPilotException(504, Codes.FX_THREAD_TIMEOUT, "FX thread did not respond within " + timeoutMs + " ms; "
+                    + (cancelled ? "the request was dropped before it started" : "the request had started and may still finish"));
         } catch (InterruptedException e) {
+            running.cancel();
             Thread.currentThread().interrupt();
             throw new FxPilotException(500, Codes.INTERRUPTED, "interrupted");
         } catch (ExecutionException e) {
@@ -166,15 +218,14 @@ final class FxThread {
                         + ". Use a more specific selector, nth=<index>, or call fx_find to list them.", details);
             }
             DenyList.checkDenied(selector, node);
-            if (node instanceof javafx.scene.control.PasswordField) {
-                Map<String, Object> meta = new LinkedHashMap<>();
-                meta.put("ref", Selectors.nodePath(node));
-                if (node.getId() != null) {
-                    meta.put("id", node.getId());
-                }
-                meta.put("redacted", true);
-                target.set(meta);
+            Map<String, Object> meta = new LinkedHashMap<>();
+            meta.put("ref", Selectors.nodePath(node));
+            if (node.getId() != null) {
+                meta.put("id", node.getId());
             }
+            // false tells a recording that the text is no password
+            meta.put("redacted", node instanceof javafx.scene.control.PasswordField);
+            target.set(meta);
             // checked before the action, which may close the dialog
             javafx.stage.Stage blocking = Selectors.blockingModal(node);
             action.accept(node);
@@ -215,32 +266,42 @@ final class FxThread {
     /**
      * Like {@link #query}, for work that fires handlers (menu items, keys, dialog buttons): a handler that
      * opens a modal dialog blocks the FX thread, so this returns {@code status: pending} after
-     * {@link #ACTION_WAIT_MS} instead of failing with FX_THREAD_TIMEOUT.
+     * {@link #actionTimeoutMs()} instead of failing with FX_THREAD_TIMEOUT.
+     *
+     * <p>That wait begins when the FX thread starts the work. Work still queued behind a busy FX thread after
+     * {@link #queryTimeoutMs} (or the action timeout, if longer) is cancelled and answered with
+     * ACTION_NOT_STARTED, so {@code pending} always means that the action is running.
      */
     static Map<String, Object> interact(Callable<Map<String, Object>> task) {
         if (Platform.isFxApplicationThread()) {
             return query(task);
         }
-        AtomicReference<Map<String, Object>> result = new AtomicReference<>();
-        CompletableFuture<Void> done = new CompletableFuture<>();
-        runLater(() -> {
-            try {
-                result.set(synthetic(task));
-                done.complete(null);
-            } catch (Throwable t) {
-                done.completeExceptionally(t);
-            }
-        });
-        if (awaitAction(done)) {
-            return result.get();
+        Task<Map<String, Object>> running = Task.submit(task);
+        awaitStart(running);
+        if (awaitAction(running.done)) {
+            return running.done.join();
         }
         // the caller only sees "pending"; a failure after that would otherwise vanish
-        done.whenComplete((ok, error) -> {
+        running.done.whenComplete((ok, error) -> {
             if (error != null) {
                 System.err.println("[fxpilot] pending action failed later: " + error);
             }
         });
         return pending();
+    }
+
+    private static void awaitStart(Task<?> task) {
+        long waitMs = Math.max(actionTimeoutMs(), queryTimeoutMs);
+        try {
+            if (!task.started.await(waitMs, TimeUnit.MILLISECONDS) && task.cancel()) {
+                throw new FxPilotException(503, Codes.ACTION_NOT_STARTED, "The FX thread was busy for " + waitMs
+                        + " ms, so the action was cancelled before it started. Nothing happened; it is safe to retry.");
+            }
+        } catch (InterruptedException e) {
+            task.cancel();
+            Thread.currentThread().interrupt();
+            throw new FxPilotException(500, Codes.INTERRUPTED, "interrupted");
+        }
     }
 
     private static boolean awaitAction(CompletableFuture<?> done) {
@@ -273,6 +334,7 @@ final class FxThread {
     static Map<String, Object> pending() {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("status", "pending");
+        result.put("started", true);
         List<Map<String, Object>> dialogs = null;
         try {
             dialogs = query(() -> Dialogs.modalDialogs(Set.of()), DIALOG_QUERY_MS);
@@ -298,10 +360,10 @@ final class FxThread {
             CompletableFuture<Void> done = new CompletableFuture<>();
             runLater(() -> done.complete(null));
             try {
-                done.get(QUERY_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+                done.get(queryTimeoutMs, TimeUnit.MILLISECONDS);
             } catch (TimeoutException e) {
                 throw new FxPilotException(504, Codes.FX_THREAD_TIMEOUT,
-                        "FX thread did not become idle within " + QUERY_TIMEOUT_MS + " ms");
+                        "FX thread did not become idle within " + queryTimeoutMs + " ms");
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new FxPilotException(500, Codes.INTERRUPTED, "interrupted");

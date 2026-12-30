@@ -19,7 +19,9 @@ import javafx.beans.value.ObservableValue;
 import javafx.scene.control.*;
 import javafx.util.Callback;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +31,22 @@ import java.util.Map;
  */
 final class TableInfo {
 
-    private static final int MAX_ITEMS = 100;
+    static final int MAX_ITEMS = 100;
+
+    /** Upper bound of tree items a node snapshot visits to list the expanded ones. */
+    private static final int MAX_VISITED = 10_000;
+
+    /** Whether a TreeItem class overrides getChildren(), the usual place to load the children on demand. */
+    private static final ClassValue<Boolean> LAZY_CHILDREN = new ClassValue<>() {
+        @Override
+        protected Boolean computeValue(Class<?> type) {
+            try {
+                return type.getMethod("getChildren").getDeclaringClass() != TreeItem.class;
+            } catch (NoSuchMethodException e) {
+                return true;
+            }
+        }
+    };
 
     private TableInfo() {
     }
@@ -84,13 +101,23 @@ final class TableInfo {
             rows.add("... (" + (size(table.getItems()) - MAX_ITEMS) + " more)");
         }
         m.put("items", rows);
-        int selected = table.getSelectionModel().getSelectedIndex();
+        MultipleSelectionModel<?> model = table.getSelectionModel();
+        int selected = selectedIndex(model);
         m.put("selectedIndex", selected);
-        m.put("selectedIndices", new ArrayList<>(table.getSelectionModel().getSelectedIndices()));
-        m.put("selectedItems", items(table.getSelectionModel().getSelectedItems()));
+        m.put("selectedIndices", selectedIndices(model));
+        m.put("selectedItems", items(model == null ? null : model.getSelectedItems()));
         if (selected >= 0 && selected < size(table.getItems())) {
             m.put("selectedRow", rowText(table, selected));
         }
+    }
+
+    /** Index of the selection, -1 without one; an application may set the selection model to null. */
+    static int selectedIndex(SelectionModel<?> model) {
+        return model == null ? -1 : model.getSelectedIndex();
+    }
+
+    static List<Integer> selectedIndices(MultipleSelectionModel<?> model) {
+        return model == null ? new ArrayList<>() : new ArrayList<>(model.getSelectedIndices());
     }
 
     /** Row as the user sees it, "cell | cell | cell"; fx_select matches it (and the raw {@link #rowText}). */
@@ -116,11 +143,11 @@ final class TableInfo {
             collectTreeRows(tree.getRoot(), rows, 0, tree.isShowRoot());
         }
         m.put("items", rows);
-        int selectedIndex = tree.getSelectionModel().getSelectedIndex();
-        m.put("selectedIndex", selectedIndex);
-        m.put("selectedIndices", new ArrayList<>(tree.getSelectionModel().getSelectedIndices()));
-        m.put("selectedItems", treeItems(tree.getSelectionModel().getSelectedItems()));
-        TreeItem<?> selected = tree.getSelectionModel().getSelectedItem();
+        MultipleSelectionModel<? extends TreeItem<?>> model = tree.getSelectionModel();
+        m.put("selectedIndex", selectedIndex(model));
+        m.put("selectedIndices", selectedIndices(model));
+        m.put("selectedItems", model == null ? new ArrayList<>() : treeItems(model.getSelectedItems()));
+        TreeItem<?> selected = model == null ? null : model.getSelectedItem();
         if (selected != null) {
             m.put("selectedItem", treeItemText(selected));
         }
@@ -142,16 +169,35 @@ final class TableInfo {
         return result;
     }
 
-    private static void collectExpanded(TreeItem<?> item, List<String> out) {
-        if (item.isExpanded() && !item.getChildren().isEmpty()) {
-            out.add(treeItemText(item));
-        }
-        for (TreeItem<?> child : item.getChildren()) {
-            if (out.size() >= MAX_ITEMS) {
+    /**
+     * Whether the children can be read without loading them: the item is expanded, or it is a plain TreeItem. The
+     * children of a collapsed lazy item may be a directory listing or a database query on the FX thread.
+     */
+    static boolean childrenLoaded(TreeItem<?> item) {
+        return item.isExpanded() || !LAZY_CHILDREN.get(item.getClass());
+    }
+
+    /** Expanded items in display order; items below a collapsed one are not visible and not visited. */
+    private static void collectExpanded(TreeItem<?> root, List<String> out) {
+        Deque<TreeItem<?>> open = new ArrayDeque<>();
+        open.push(root);
+        int visited = 0;
+        while (!open.isEmpty()) {
+            TreeItem<?> item = open.pop();
+            if (out.size() >= MAX_ITEMS || ++visited > MAX_VISITED) {
                 out.add("... (more)");
                 return;
             }
-            collectExpanded(child, out);
+            if (!item.isExpanded()) {
+                continue;
+            }
+            List<? extends TreeItem<?>> children = item.getChildren();
+            if (!children.isEmpty()) {
+                out.add(treeItemText(item));
+            }
+            for (int i = Math.min(children.size(), MAX_VISITED) - 1; i >= 0; i--) {
+                open.push(children.get(i));
+            }
         }
     }
 
@@ -171,6 +217,9 @@ final class TableInfo {
             }
             out.add(sb.toString());
             depth++;
+        }
+        if (!childrenLoaded(item)) {
+            return;
         }
         for (TreeItem<?> child : item.getChildren()) {
             if (out.size() >= MAX_ITEMS) {
@@ -230,11 +279,12 @@ final class TableInfo {
             items.add("... (" + (rows - MAX_ITEMS) + " more)");
         }
         m.put("items", items);
-        int selected = table.getSelectionModel().getSelectedIndex();
+        MultipleSelectionModel<?> model = table.getSelectionModel();
+        int selected = selectedIndex(model);
         m.put("selectedIndex", selected);
-        m.put("selectedIndices", new ArrayList<>(table.getSelectionModel().getSelectedIndices()));
+        m.put("selectedIndices", selectedIndices(model));
         List<String> selectedRows = new ArrayList<>();
-        for (int index : table.getSelectionModel().getSelectedIndices()) {
+        for (int index : selectedIndices(model)) {
             if (index >= 0 && index < rows && selectedRows.size() < MAX_ITEMS) {
                 selectedRows.add(treeTableRowText(table, index));
             }

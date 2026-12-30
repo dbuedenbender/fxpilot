@@ -52,7 +52,10 @@ final class SelectionOps {
                 text.replaceText(Math.max(0, start), Math.max(start, to), value == null ? "" : value);
                 break;
             case "copy": text.copy(); break;
-            case "paste": text.paste(); break;
+            case "paste":
+                Policy.requireDangerous("text action 'paste'");
+                text.paste();
+                break;
             case "cut": text.cut(); break;
             default:
                 throw new FxPilotException(400, Codes.INVALID_VALUE, "Unknown text action '" + name + "'");

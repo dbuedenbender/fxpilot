@@ -102,6 +102,7 @@ final class NavigationOps {
         if (selector == null || selector.isBlank()) {
             return FxThread.interact(() -> {
                 Node bar = Selectors.findFirst(MenuBar.class);
+                DenyList.checkDenied("MenuBar", bar);
                 menuPath(bar, Params.req(p, "path"));
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("status", "done");
@@ -158,7 +159,8 @@ final class NavigationOps {
                 if (next instanceof Menu) {
                     ((Menu) next).show();
                 } else {
-                    next.fire();
+                    Policy.checkMenuItem(next);
+                    MenuActions.fireItem(next);
                 }
                 return;
             }
@@ -198,7 +200,8 @@ final class NavigationOps {
         if (item instanceof Menu) {
             ((Menu) item).show();
         } else {
-            item.fire();
+            Policy.checkMenuItem(item);
+            MenuActions.fireItem(item);
         }
     }
 
@@ -265,11 +268,12 @@ final class NavigationOps {
                     throw new FxPilotException(409, Codes.NODE_DISABLED, "Menu item '" + text + "' is disabled");
                 }
                 DenyList.checkMenuItem(item);
+                Policy.checkMenuItem(item);
                 if (item instanceof Menu) {
                     ((Menu) item).show();
                 } else {
                     menu.hide();
-                    item.fire();
+                    MenuActions.fireItem(item);
                 }
                 return Params.map("status", "done", "item", text);
             }
@@ -308,7 +312,13 @@ final class NavigationOps {
         }
         DenyList.checkTab(tab, tabs);
         switch (action) {
-            case "select": tabs.getSelectionModel().select(tab); break;
+            case "select": {
+                if (tabs.getSelectionModel() == null) {
+                    throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, "The TabPane has no selection model");
+                }
+                tabs.getSelectionModel().select(tab);
+                break;
+            }
             case "close": closeTab(tabs, tab); break;
             case "move": {
                 int index = Params.intVal(p, "to", tabs.getTabs().size() - 1);
@@ -368,6 +378,7 @@ final class NavigationOps {
         if (pane == null) {
             throw new FxPilotException(404, Codes.ITEM_NOT_FOUND, "Accordion pane not found");
         }
+        DenyList.checkDenied("accordion pane '" + pane.getText() + "'", pane);
         accordion.setExpandedPane(pane);
     }
 

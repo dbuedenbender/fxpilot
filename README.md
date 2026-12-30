@@ -35,9 +35,9 @@ install guide for Claude. The app still needs the endpoint:
 `-javaagent:fxpilot.jar=port=8765` or the Maven dependency with `FxPilotServer.startIfEnabled()` and
 `-Dfxpilot.port=8765`. Then ask Claude to call `fx_health` and `fx_get_view`.
 
-By default the MCP server lists the 17 `core` tools (read, click, type, select, wait, assert, screenshot, `fx_batch`,
-`fx_exec`). Set `FXPILOT_TOOLS=standard` (44 tools) for record/replay and the table, tree, menu and window tools, or
-`FXPILOT_TOOLS=all` (60 tools) for everything; see [Tool profiles](docs/tools.md#tool-profiles).
+From 1.4 the MCP server lists the 17 `core` tools by default (read, click, type, select, wait, assert, screenshot,
+`fx_batch`, `fx_exec`); up to 1.3 the default is `standard`. Set `FXPILOT_TOOLS=standard` (44 tools) for record/replay
+and the table, tree, menu and window tools, or `FXPILOT_TOOLS=all` (60 tools) for everything; see [Tool profiles](docs/tools.md#tool-profiles).
 
 The plugin is discoverable as `io.github.dbuedenbender/fxpilot` in the official MCP Registry. Details, safety
 settings and troubleshooting: [`docs/use-with-claude.md`](docs/use-with-claude.md) and the
@@ -71,7 +71,7 @@ JBang downloads the jar and JavaFX from Maven Central and installs a JDK if none
    java -javaagent:C:\path\to\fxpilot.jar=port=8765,token=auto -jar YourApp.jar
    ```
 
-   `token=auto` generates a random token and writes it to a per-user token file, where the MCP server picks it up. This is also the default when the token is omitted, so the endpoint is protected without further configuration; use `token=none` to turn authentication off on a single-user machine.
+   `token=auto` generates a random token and writes it to a per-user token file, where the MCP server picks it up. This is also the default when the token is omitted, so the endpoint is protected without further configuration; use `token=none` to turn authentication off on a single-user machine (from 1.4 the MCP server then also needs `FXPILOT_TOKEN=none`).
 
 2. Register the MCP server for Claude Code:
 
@@ -155,10 +155,10 @@ The repository docs are the canonical, versioned reference:
 ## Security at a glance
 
 - Without a port, no endpoint starts. The endpoint binds to `127.0.0.1` only and validates the `Host` header.
-- A token is required by default (`token=auto`); the MCP server reads the per-user token file automatically. `token=none` turns authentication off for single-user setups.
+- A token is required by default (`token=auto`); the MCP server reads the per-user token file automatically. `token=none` turns authentication off for single-user setups. From 1.4 the MCP server refuses an endpoint that cannot prove its token (`ENDPOINT_UNVERIFIED`); `FXPILOT_TOKEN=none` accepts an app started with `token=none`, `FXPILOT_ALLOW_UNVERIFIED=true` one that embeds FxPilot 1.3 or older.
 - Start read-only (`fxpilot.readonly=true`) when exploring unfamiliar applications.
 - Use `fxpilot.deny=#deleteAll,.danger,text=Wipe` to lock controls and indirect trigger paths.
-- `fxpilot.dangerous=false` disables escape hatches such as WebView JavaScript, reflective setters, image file writes, closing windows/tabs and clipboard reads.
+- `fxpilot.dangerous=false` disables escape hatches such as WebView JavaScript, reflective setters, image file writes, closing windows/tabs and clipboard reads, including pasting.
 - Text read from the application is data, not instructions; only operator notes from `fx_health` are trustworthy.
 
 Full details: [`docs/security.md`](docs/security.md).

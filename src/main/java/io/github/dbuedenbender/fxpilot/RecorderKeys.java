@@ -16,6 +16,7 @@
 package io.github.dbuedenbender.fxpilot;
 
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Control;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
@@ -28,7 +29,6 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.TreeTableView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
-import javafx.stage.Window;
 
 import java.util.List;
 
@@ -81,14 +81,9 @@ final class RecorderKeys {
         }
     }
 
-    static boolean matchesMenuAccelerator(KeyEvent event) {
-        for (Window window : Selectors.windows()) {
-            if (window.getScene() != null && window.getScene().getRoot() != null
-                    && hasMatchingAccelerator(window.getScene().getRoot(), event)) {
-                return true;
-            }
-        }
-        return false;
+    /** Accelerators work per scene: the same shortcut of another window's menu does not fire. */
+    static boolean matchesMenuAccelerator(Scene scene, KeyEvent event) {
+        return scene.getRoot() != null && hasMatchingAccelerator(scene.getRoot(), event);
     }
 
     private static boolean hasMatchingAccelerator(Node node, KeyEvent event) {

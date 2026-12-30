@@ -28,8 +28,8 @@ import java.util.regex.Pattern;
  * Minimal JSON parser and writer shared by the endpoint and the MCP server, so FxPilot needs no
  * dependencies. Not part of the FxPilot API; may change in any release.
  *
- * <p>Parsing returns {@link LinkedHashMap}, {@link ArrayList}, {@link String}, {@link Long} (integers),
- * {@link Double} (other numbers), {@link Boolean} and {@code null}. Writing accepts maps, collections,
+ * <p>Parsing returns {@link LinkedHashMap}, {@link ArrayList}, {@link String}, {@link Long} (integers;
+ * beyond its range a {@link Number} that keeps the digits), {@link Double} (other numbers), {@link Boolean} and {@code null}. Writing accepts maps, collections,
  * strings, numbers and booleans; anything else is written as its {@code toString()}.
  */
 public final class Json {
@@ -40,6 +40,56 @@ public final class Json {
 
         ParseException(String message) {
             super(message);
+        }
+    }
+
+    /**
+     * An integer beyond the range of long. It keeps its digits, so a JSON-RPC id is echoed unchanged, and its
+     * narrowing conversions stop at the limits, where BigInteger would return the low bits (a timeout of 2^64
+     * would become 0).
+     */
+    private static final class LargeInteger extends Number {
+        private static final long serialVersionUID = 1L;
+
+        private final String digits;
+
+        LargeInteger(String digits) {
+            this.digits = digits;
+        }
+
+        @Override
+        public long longValue() {
+            return digits.startsWith("-") ? Long.MIN_VALUE : Long.MAX_VALUE;
+        }
+
+        @Override
+        public int intValue() {
+            return digits.startsWith("-") ? Integer.MIN_VALUE : Integer.MAX_VALUE;
+        }
+
+        @Override
+        public double doubleValue() {
+            return Double.parseDouble(digits);
+        }
+
+        @Override
+        public float floatValue() {
+            return Float.parseFloat(digits);
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof LargeInteger && digits.equals(((LargeInteger) other).digits);
+        }
+
+        @Override
+        public int hashCode() {
+            return digits.hashCode();
+        }
+
+        @Override
+        public String toString() {
+            return digits;
         }
     }
 
@@ -69,7 +119,7 @@ public final class Json {
         } else if (value instanceof String) {
             string(sb, (String) value);
         } else if (value instanceof Long || value instanceof Integer || value instanceof Short
-                || value instanceof Byte || value instanceof BigInteger) {
+                || value instanceof Byte || value instanceof BigInteger || value instanceof LargeInteger) {
             // integral types are written as is; a detour through double loses precision above 2^53
             sb.append(value);
         } else if (value instanceof Number) {
@@ -281,7 +331,11 @@ public final class Json {
             }
             return d;
         }
-        return Long.parseLong(n);
+        try {
+            return Long.parseLong(n);
+        } catch (NumberFormatException e) {
+            return new LargeInteger(n); // the pattern matched, so only the range can be wrong
+        }
     }
 
     private void expect(String word) {

@@ -56,6 +56,10 @@ final class Recorder {
         return SESSION.discardRecording(a);
     }
 
+    static void beforeCall(Map<String, Object> args, String base) throws InterruptedException {
+        SESSION.beforeCall(args, base);
+    }
+
     static void recordStep(String tool, Map<String, Object> args, Map<String, Object> result) {
         SESSION.recordStep(tool, args, result);
     }
@@ -66,10 +70,6 @@ final class Recorder {
 
     static Map<String, Object> assertNode(Map<String, Object> a) throws Exception {
         return Assertions.assertNode(a);
-    }
-
-    static Assertions.Evaluation evaluate(Map<String, Object> a) throws Exception {
-        return Assertions.evaluate(a);
     }
 
     static Map<String, Object> replay(Map<String, Object> a) throws Exception {

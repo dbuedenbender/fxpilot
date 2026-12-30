@@ -27,7 +27,7 @@ scripts\install-claude-code.cmd -Jar C:\build\fxpilot.jar -Java "C:\Program File
 
 `-Jar` registers a local jar (e.g. your own build) instead of downloading one. `-Java` picks the Java that runs the MCP server; the installers check that it is Java 11 or newer, because machines that run an older application often have an old `java` on `PATH`.
 
-The Claude Desktop installer backs up an existing `claude_desktop_config.json` to `.bak` and merges the `fxpilot` entry without removing other MCP servers.
+The Claude Desktop installer copies an existing `claude_desktop_config.json` to a new `claude_desktop_config.json.<timestamp>.bak` and merges the `fxpilot` entry without removing other MCP servers.
 
 ## Remote application host over SSH
 
@@ -117,9 +117,9 @@ set FXPILOT_SHA256=<sha256 of fxpilot-1.0.0.jar>
 scripts\fxpilot-mcp.cmd
 ```
 
-A jar that is already in the cache is not checked again. The Windows launcher downloads with PowerShell, not `curl.exe`, whose schannel backend fails on networks where the certificate revocation server is unreachable.
+Every start checks the cached jar again and downloads it anew if it does not match. For a version without a stored or given hash, the checksum file stays in the cache next to the jar; without it the first start needs network access. The Windows launcher downloads with PowerShell, not `curl.exe`, whose schannel backend fails on networks where the certificate revocation server is unreachable.
 
-Maintainers pin a new release with `scripts\pin-release.ps1 -Version <version>` or `scripts/pin-release.sh <version>`. It copies the version and the SHA-256 from Maven Central into the three launcher scripts and the Claude Code plugin launcher; run it after the deployment is published, see [docs/maven-central.md](../docs/maven-central.md).
+Maintainers pin a new release with `scripts\pin-release.ps1 -Version <version>` or `scripts/pin-release.sh <version>`. It writes the version, the SHA-256 of the jar (from Maven Central) and that of the Claude Desktop bundle (from the GitHub release) into the launchers, the plugin, `server.json` and the files listed in `pinned-files.txt`; run it after the deployment and the GitHub release are published, see [docs/maven-central.md](../docs/maven-central.md).
 
 ### Agent mode
 

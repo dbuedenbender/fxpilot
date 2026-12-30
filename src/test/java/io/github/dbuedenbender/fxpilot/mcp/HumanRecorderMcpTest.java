@@ -33,7 +33,6 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** MCP tools for human-interaction recording against the real endpoint and the headless fixture UI. */
@@ -230,7 +229,7 @@ class HumanRecorderMcpTest {
         assertTrue(ok("fx_record_discard").contains("1"));
         assertTrue(Results.textOf(call("fx_record_stop")).contains("Not recording"));
 
-        assertThrows(RpcError.class, () -> call("fx_record_start", "source", "bogus"));
+        assertTrue(Results.textOf(call("fx_record_start", "source", "bogus")).contains("source must be"));
         ok("fx_record_start", "source", "user");
         assertTrue(Results.textOf(call("fx_record_start", "source", "agent")).contains("Already recording"));
         ok("fx_record_discard");

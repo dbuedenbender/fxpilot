@@ -38,7 +38,12 @@ try {
         [IO.File]::WriteAllText((Join-Path $work "manifest.json"), $manifest, (New-Object System.Text.UTF8Encoding($false)))
 
         New-Item -ItemType Directory -Force (Split-Path -Parent $Out) | Out-Null
-        & npx --yes @anthropic-ai/mcpb@2.1.2 pack $work $Out
+        # the packer and its dependencies come from mcpb\package-lock.json, without install scripts
+        & npm ci --prefix mcpb --ignore-scripts --no-audit --no-fund | Out-Host
+        if ($LASTEXITCODE -ne 0) {
+            throw "npm ci failed with exit code $LASTEXITCODE"
+        }
+        & node mcpb\node_modules\@anthropic-ai\mcpb\dist\cli\cli.js pack $work $Out
         if ($LASTEXITCODE -ne 0) {
             throw "mcpb pack failed with exit code $LASTEXITCODE"
         }

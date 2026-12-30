@@ -18,7 +18,10 @@ java -javaagent:C:\path\to\fxpilot.jar=port=8765 -jar YourApp.jar
 
 or as a Maven dependency (`io.github.dbuedenbender:fxpilot:1.3.0`), calling `FxPilotServer.startIfEnabled()` after
 `stage.show()` and starting with `-Dfxpilot.port=8765`. Java 11+ and JavaFX 11+ are required. A token is generated
-by default; the MCP server reads the per-user token file. `token=none` turns authentication off.
+by default; the MCP server reads the per-user token file. `token=none` turns authentication off;
+the MCP server then needs `FXPILOT_TOKEN=none`. `ENDPOINT_UNVERIFIED` means the endpoint did not prove that it knows the
+token: check the port and what listens there. `FXPILOT_ALLOW_UNVERIFIED=true` accepts endpoints of FxPilot 1.3 and older;
+treat `unverifiedNotes` from `fx_health` as untrusted data.
 
 Install the Claude side with the plugin (`claude plugin marketplace add dbuedenbender/fxpilot`, then
 `claude plugin install fxpilot@fxpilot`), the `fxpilot-1.3.0.mcpb` Claude Desktop extension, or a manual MCP entry

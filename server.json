@@ -15,7 +15,7 @@
       "registryType": "mcpb",
       "identifier": "https://github.com/dbuedenbender/fxpilot/releases/download/v1.3.0/fxpilot-1.3.0.mcpb",
       "version": "1.3.0",
-      "fileSha256": "31f539f04bed363ac1f4fe60f43f1b529a82b7a3a8bf59ee77699c415be53865",
+      "fileSha256": "139ff716685895ae237ff2db0761aa50be068c0f7e5ae58aa71d9ba77cd74f0b",
       "transport": {
         "type": "stdio"
       },
@@ -29,14 +29,14 @@
         },
         {
           "name": "FXPILOT_TOKEN",
-          "description": "Static token only when the app uses token=<secret>; leave unset for the generated token file",
+          "description": "Static token only when the app uses token=<secret>; leave unset for the generated token file. From 1.4, none accepts an app started with token=none",
           "isRequired": false,
           "format": "string",
           "isSecret": true
         },
         {
           "name": "FXPILOT_TOOLS",
-          "description": "Tool profile: core, standard or all. Unset lists the 17 core tools and keeps standard tools callable by name and in replay plans; standard lists 44 tools (record/replay, tables, menus, windows), all 60",
+          "description": "Tool profile: core, standard or all. From 1.4, unset lists the 17 core tools and keeps standard tools callable by name and in replay plans; up to 1.3, unset means standard. standard lists 44 tools (record/replay, tables, menus, windows), all 60",
           "isRequired": false,
           "format": "string"
         }

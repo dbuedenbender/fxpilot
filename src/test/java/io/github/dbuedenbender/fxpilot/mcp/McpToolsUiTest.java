@@ -99,7 +99,7 @@ class McpToolsUiTest {
         Files.writeString(tokenDir.resolve(port + ".token"), "wrong");
         Map<String, Object> r = call("fx_health");
         assertEquals(true, r.get("isError"));
-        assertTrue(Results.textOf(r).contains("UNAUTHORIZED"), Results.textOf(r));
+        assertTrue(Results.textOf(r).contains("ENDPOINT_UNVERIFIED"), Results.textOf(r));
     }
 
     @Test

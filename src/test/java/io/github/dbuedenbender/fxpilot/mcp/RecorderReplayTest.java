@@ -68,7 +68,8 @@ class RecorderReplayTest {
 
         assertEquals(1, Recorder.replayMain(new String[] {"--replay", path.toString(), "--port", "1"}), "CLI fails");
         assertEquals(0, Recorder.replayMain(new String[] {"--replay", write("none.json",
-                "{\"secrets\":[\"pw\"],\"steps\":[]}").toString(), "--var", "pw=x"}), "--var supplies it");
+                "{\"secrets\":[\"pw\"],\"steps\":[{\"tool\":\"fx_click\"}]}").toString(), "--var", "pw=x", "--dry-run"}),
+                "--var supplies it");
     }
 
     @Test
@@ -88,22 +89,22 @@ class RecorderReplayTest {
     void planWithUtf8BomIsRead() throws Exception {
         Path path = work.resolve("bom.json");
         byte[] bom = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
-        byte[] json = "{\"steps\":[]}".getBytes(StandardCharsets.UTF_8);
+        byte[] json = "{\"steps\":[{\"tool\":\"fx_click\"}]}".getBytes(StandardCharsets.UTF_8);
         byte[] bytes = new byte[bom.length + json.length];
         System.arraycopy(bom, 0, bytes, 0, bom.length);
         System.arraycopy(json, 0, bytes, bom.length, json.length);
         Files.write(path, bytes);
 
-        Map<String, Object> result = Recorder.replay(Map.of("file", path.toString(), "port", 1));
+        Map<String, Object> result = Recorder.replay(Map.of("file", path.toString(), "dryRun", true));
         assertFalse(Boolean.TRUE.equals(result.get("isError")), Results.textOf(result));
-        assertTrue(Results.textOf(result).contains("0/0 step(s)"), Results.textOf(result));
+        assertTrue(Results.textOf(result).contains("1 step(s)"), Results.textOf(result));
     }
 
     @Test
-    void emptyPlanPasses() throws Exception {
+    void anEmptyPlanFailsBecauseItChecksNothing() throws Exception {
         Map<String, Object> result = Recorder.replay(Map.of("file", write("empty.json", "{\"steps\":[]}").toString()));
-        assertFalse(Boolean.TRUE.equals(result.get("isError")), Results.textOf(result));
-        assertTrue(Results.textOf(result).contains("status=PASS"), Results.textOf(result));
+        assertEquals(true, result.get("isError"));
+        assertTrue(Results.textOf(result).contains("has no steps"), Results.textOf(result));
     }
 
     @Test
@@ -143,18 +144,6 @@ class RecorderReplayTest {
     }
 
     @Test
-    void retriesTheFailingStep() throws Exception {
-        Map<String, Object> result = Recorder.replay(Map.of(
-                "file", write("retry.json", "{\"steps\":[{\"tool\":\"fx_unknown\",\"args\":{}}]}").toString(),
-                "port", 1,
-                "delayMs", 0,
-                "retries", 1));
-
-        assertEquals(true, result.get("isError"));
-        assertTrue(Results.textOf(result).contains("failed=1"), Results.textOf(result));
-    }
-
-    @Test
     void aPlanCannotReplayAPlan() throws Exception {
         Map<String, Object> result = Recorder.replay(Map.of(
                 "file", write("nested.json", "{\"steps\":[{\"tool\":\"fx_replay\",\"args\":{\"file\":\"other.json\"}}]}").toString(),
@@ -188,8 +177,8 @@ class RecorderReplayTest {
                 "--port", "1", "--delay", "0", "--retry", "1", "--continue-on-error",
                 "--screenshot-on-failure", "--report", report.toString(), "--var", "key=value"});
 
-        assertEquals(0, code);
-        assertTrue(Files.exists(report), "the JUnit report is written even for an empty plan");
+        assertEquals(1, code);
+        assertTrue(Files.readString(report).contains("has no steps"), "the report is written for an empty plan too");
     }
 
     @Test

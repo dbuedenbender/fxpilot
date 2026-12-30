@@ -10,27 +10,12 @@ param(
 
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "fxpilot-jar.ps1")
+. (Join-Path $PSScriptRoot "claude-desktop-config.ps1")
 if (-not $Version) {
     $Version = $FxPilotDefaultVersion
 }
 Assert-Java11 $Java
 $jar = Resolve-FxPilotJar -Jar $Jar -Version $Version -Sha256 $Sha256
-
-$configDir = Split-Path -Parent $ConfigPath
-if ($configDir) {
-    New-Item -ItemType Directory -Force $configDir | Out-Null
-}
-
-if (Test-Path $ConfigPath) {
-    $config = Get-Content -Raw $ConfigPath | ConvertFrom-Json
-    Copy-Item $ConfigPath "$ConfigPath.bak" -Force
-} else {
-    $config = [pscustomobject]@{}
-}
-
-if (-not $config.PSObject.Properties["mcpServers"]) {
-    $config | Add-Member -NotePropertyName "mcpServers" -NotePropertyValue ([pscustomobject]@{})
-}
 
 $envMap = [ordered]@{ FXPILOT_URL = $Url }
 if ($Token) {
@@ -43,14 +28,7 @@ $entry = [pscustomobject]@{
     env = [pscustomobject]$envMap
 }
 
-if ($config.mcpServers.PSObject.Properties["fxpilot"]) {
-    $config.mcpServers.fxpilot = $entry
-} else {
-    $config.mcpServers | Add-Member -NotePropertyName "fxpilot" -NotePropertyValue $entry
-}
-
-$json = $config | ConvertTo-Json -Depth 10
-[IO.File]::WriteAllText($ConfigPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+Set-ClaudeMcpServer -Path $ConfigPath -Name "fxpilot" -Entry $entry
 
 Write-Host "[fxpilot] jar: $jar"
 Write-Host "[fxpilot] config: $ConfigPath"

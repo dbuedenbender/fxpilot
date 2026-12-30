@@ -55,7 +55,7 @@
     "fxpilot_token": {
       "type": "string",
       "title": "Static token (optional)",
-      "description": "Only for an app started with token=<secret>; leave empty for the generated token file",
+      "description": "Only for an app started with token=<secret>; leave empty for the generated token file. From 1.4, none accepts an app started with token=none",
       "sensitive": true,
       "required": false
     },

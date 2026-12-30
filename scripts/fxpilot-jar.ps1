@@ -16,7 +16,8 @@ function Resolve-FxPilotJar([string]$Jar, [string]$Version, [string]$Sha256) {
 # The MCP server needs Java 11 or newer; machines that run an old application often have Java 8 on PATH.
 function Assert-Java11([string]$Java) {
     $out = & cmd /c "`"$Java`" -version 2>&1"
-    $line = ($out | Select-Object -First 1)
+    # JDK_JAVA_OPTIONS and JAVA_TOOL_OPTIONS print a NOTE or "Picked up ..." line before the version.
+    $line = ($out | Where-Object { $_ -match 'version "' } | Select-Object -First 1)
     if ($LASTEXITCODE -ne 0 -or $line -notmatch 'version "(\d+)(\.(\d+))?') {
         throw "cannot run '$Java'; pass -Java C:\path\to\jdk-11\bin\java.exe"
     }
@@ -27,8 +28,9 @@ function Assert-Java11([string]$Java) {
     }
 }
 
-# Returns the path of the cached jar. Another version is checked against $Sha256 or, without it, against the
-# .sha256 file Maven Central publishes next to the jar.
+# Returns the path of the cached jar. The cached file is hashed on every call and downloaded again when it does not
+# match. Another version is checked against $Sha256 or, without it, against the .sha256 file Maven Central publishes
+# next to the jar, which is kept in the cache.
 function Get-FxPilotJar {
     param(
         [string]$Version = $FxPilotDefaultVersion,
@@ -36,27 +38,36 @@ function Get-FxPilotJar {
     )
     $cacheDir = Join-Path $env:LOCALAPPDATA "FxPilot"
     $jar = Join-Path $cacheDir "fxpilot-$Version.jar"
-    if (Test-Path $jar) {
-        return $jar
-    }
     $url = "https://repo1.maven.org/maven2/io/github/dbuedenbender/fxpilot/$Version/fxpilot-$Version.jar"
-    $part = "$jar.part"
+    $part = "$jar.$PID.part"
     New-Item -ItemType Directory -Force $cacheDir | Out-Null
-    Write-Host "[fxpilot] downloading $url"
     try {
-        Invoke-WebRequest -Uri $url -OutFile $part -UseBasicParsing
         $expected = $Sha256
         if (-not $expected -and $Version -eq $FxPilotDefaultVersion) {
             $expected = $FxPilotDefaultSha256
         }
         if (-not $expected) {
-            Invoke-WebRequest -Uri "$url.sha256" -OutFile "$part.sha256" -UseBasicParsing
-            $expected = (Get-Content -Raw "$part.sha256").Trim().Substring(0, 64)
+            if (-not (Test-Path "$jar.sha256")) {
+                Invoke-WebRequest -Uri "$url.sha256" -OutFile "$part.sha256" -UseBasicParsing
+                Move-Item -Force "$part.sha256" "$jar.sha256"
+            }
+            $expected = (Get-Content -Raw "$jar.sha256").Trim().Substring(0, 64)
         }
+        if (Test-Path $jar) {
+            if ((Get-FileHash -Algorithm SHA256 $jar).Hash -eq $expected) {
+                return $jar
+            }
+            Write-Host "[fxpilot] $jar does not match its SHA-256"
+        }
+        Write-Host "[fxpilot] downloading $url"
+        Invoke-WebRequest -Uri $url -OutFile $part -UseBasicParsing
         if ((Get-FileHash -Algorithm SHA256 $part).Hash -ne $expected) {
             throw "checksum mismatch for $url"
         }
         Move-Item -Force $part $jar
+    } catch {
+        Remove-Item -Force -ErrorAction SilentlyContinue "$jar.sha256"
+        throw
     } finally {
         Remove-Item -Force -ErrorAction SilentlyContinue $part, "$part.sha256"
     }

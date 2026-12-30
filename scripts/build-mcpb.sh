@@ -28,5 +28,7 @@ cp docs/media/fxpilot-icon.png "$WORK/icon.png"
 sed -i "s/\"version\": \"[0-9][^\"]*\"/\"version\": \"$VERSION\"/" "$WORK/manifest.json"
 
 mkdir -p "$(dirname "$OUT")"
-npx --yes @anthropic-ai/mcpb@2.1.2 pack "$WORK" "$OUT"
+# the packer and its dependencies come from mcpb/package-lock.json, without install scripts
+npm ci --prefix mcpb --ignore-scripts --no-audit --no-fund >&2
+node mcpb/node_modules/@anthropic-ai/mcpb/dist/cli/cli.js pack "$WORK" "$OUT"
 sha256sum "$OUT" | cut -c1-64

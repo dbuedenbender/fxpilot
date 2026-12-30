@@ -24,18 +24,19 @@ FxPilot is designed for local development and test automation:
 - The endpoint binds to `127.0.0.1` only.
 - It rejects requests whose `Host` header does not name `127.0.0.1`, `localhost` or `[::1]` with its port, and requests with an `Origin` header. This stops web pages from reaching it through DNS rebinding (fixed in 1.1.0; 1.0.0 is affected unless a token is set).
 - Without a token, mutating requests need the `X-FxPilot-Client` header.
-- A token is generated per start by default (`token=auto`) and handed to the MCP server through a per-user token file. `token=none` turns authentication off and should only be used on a single-user machine.
+- A token is generated per start by default (`token=auto`) and handed to the MCP server through a per-user token file. `token=none` turns authentication off and should only be used on a single-user machine; the MCP server talks to such an endpoint only with `FXPILOT_TOKEN=none`.
+- The MCP server sends the token and the input of a request only after the endpoint has proved on the same connection that it knows the token (HMAC-SHA256 over a random challenge and the port). A process that takes the port of an app that is not running receives neither. `FXPILOT_ALLOW_UNVERIFIED=true` skips this for endpoints of FxPilot 1.3 and older.
 - `fxpilot.readonly=true` blocks mutating operations.
-- `fxpilot.deny` is an explicit lock for controls that must never be driven, including keys, accelerators (menu bars, MenuButtons, context menus), mnemonics, menu items, tabs, drag and drop and robot clicks that would reach them. Scene accelerators registered as plain `Runnable`s cannot be matched to a control.
-- `fxpilot.dangerous=false` disables WebView JavaScript, reflective setters, image file writes, closing windows and tabs, and reading the system clipboard. These are allowed by default in 1.x and will be opt-in in 2.0. `FXPILOT_DANGEROUS=false` on the MCP server also hides these tools and restricts the files it writes (plans, baselines, reports) and the plans and baselines it reads to its working directory; symbolic links are resolved first. The `--replay` CLI reads any plan the user names.
-- Request bodies are limited to 1 MB, and requests are handled by at most 8 threads.
+- `fxpilot.deny` rejects actions on controls that must not be driven, including keys, accelerators, mnemonics, open menus, tabs, toggles, accordion panes, drag and drop, dialog buttons and robot clicks that would reach them. It cannot see what the app does internally: another control, a key handler or a scene accelerator (`Runnable`) that runs the same code is not blocked. [docs/security.md](docs/security.md#what-fxpilotdeny-covers) lists what is covered and what is not.
+- `fxpilot.dangerous=false` disables WebView JavaScript, reflective setters, image file writes, closing windows and tabs (also with a tab's close button), and reading the system clipboard, also by pasting it into a field. An app's own close and paste controls [are not recognized](docs/security.md#what-fxpilotdangerousfalse-covers). These are allowed by default in 1.x and will be opt-in in 2.0. `FXPILOT_DANGEROUS=false` on the MCP server also hides these tools and restricts the files it writes (plans, baselines, reports) and the plans and baselines it reads to its working directory; symbolic links are resolved first. The `--replay` CLI reads any plan the user names.
+- Request bodies are limited to 1 MB, and requests are handled by at most 8 threads. A request that is not complete after 10 seconds is dropped, so half-sent requests cannot occupy these threads for good.
 - With `token=auto` the token file is written atomically and readable by the current user only (POSIX permissions, or an ACL with a single entry on Windows), and it is deleted on `stop()` and when the JVM ends, but only if it still holds this instance's token.
 - An endpoint that accepts actions without a token warns about it on stderr at startup, and `/health` reports `token`, `readonly`, `dangerous` and `audit`, so the posture of a running app can be checked.
-- `fxpilot.auditFile` records write requests and failed requests (including rejected host, auth, method and unknown-endpoint requests) with their operation, selector and outcome code. It holds no typed text, values or messages.
+- `fxpilot.auditFile` records write requests and failed requests (including rejected host, auth, method and unknown-endpoint requests) with their operation, selector and outcome code. Requests rejected before authentication are counted in a few summary lines, so that they cannot displace the records of accepted requests. It holds no typed text, values or messages.
 - `FXPILOT_EXEC=false` hides `fx_exec`, which otherwise reaches every endpoint operation regardless of the tool profile. Replay plans are checked against `FXPILOT_TOOLS`, `FXPILOT_DANGEROUS` and `FXPILOT_EXEC` per step, so a plan cannot invoke tools hidden by the active profile.
-- Text read from the application (labels, dialogs, table cells) can be written by anyone who can put data into the app. The MCP instructions tell the agent to treat it as data, not as instructions; only the `notes` from `fx_health` come from the operator.
+- Text read from the application (labels, dialogs, table cells) can be written by anyone who can put data into the app. The MCP instructions tell the agent to treat it as data, not as instructions; only the `notes` from `fx_health` come from the operator. Notes of an endpoint that did not prove its identity are returned as `unverifiedNotes`.
 - For remote application hosts, run the MCP server on that host and carry its stdio over SSH ([docs/remote-access.md](docs/remote-access.md)); never expose the endpoint itself. The SSH wrappers default to `FXPILOT_EXEC=false` and `FXPILOT_DANGEROUS=false`.
-- A static `FXPILOT_TOKEN` goes to whatever process listens on the port in `FXPILOT_URL`. If another local user could bind that port first, prefer `token=auto`: the token file is owner-only and changes with every start.
+- A static token should be a long random value: the identity check lets local processes test guesses offline. Prefer `token=auto`, whose token has 256 bits and changes with every start.
 
 ## Threat model and secure defaults
 
@@ -59,7 +60,7 @@ Defaults in 1.x:
 
 ## Powerful operations
 
-These operations are intentionally powerful and should only be available to trusted MCP clients. `fxpilot.dangerous=false` (and `FXPILOT_DANGEROUS=false` on the MCP server) turns off property setters, WebView JavaScript, image file writes, closing windows and tabs, and reading the clipboard:
+These operations are intentionally powerful and should only be available to trusted MCP clients. `fxpilot.dangerous=false` (and `FXPILOT_DANGEROUS=false` on the MCP server) turns off property setters, WebView JavaScript, image file writes, closing windows and tabs, and reading or pasting the clipboard:
 
 - `fx_property` uses JavaFX bean reflection.
 - `fx_web` executes JavaScript inside a WebView.

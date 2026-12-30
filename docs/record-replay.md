@@ -13,7 +13,7 @@ fx_assert(selector="resultLabel", text="Saved")
 fx_record_stop(file="fxpilot/checkout.json")
 ```
 
-Replay the plan against a running app, via the agent or from a normal shell (exit code 0 = pass, 1 = fail):
+Replay the plan against a running app, via the agent or from a normal shell:
 
 ```bat
 java -jar fxpilot.jar --replay fxpilot\checkout.json
@@ -22,15 +22,33 @@ java -jar fxpilot.jar --replay fxpilot\checkout.json --port 8766 --delay 500 --c
 
 Or as an MCP tool: `fx_replay(file="fxpilot/checkout.json")`.
 
+| Exit code | Meaning |
+|---|---|
+| 0 | Every step passed (or `--dry-run`, `--list-steps` or `--help` succeeded) |
+| 1 | A step failed, or the plan cannot run: unreadable file, no steps, unsupported `planVersion`, missing variable, or an unknown or disabled tool in `--dry-run` |
+| 2 | Wrong command line (unknown option, missing value) or a malformed plan |
+
+An unknown first argument such as `--reply` prints the usage and exits with 2 instead of starting the MCP server. `--help` lists all options.
+
 Replay supports variables and CI-friendly reporting:
 
 ```bat
 java -jar fxpilot.jar --replay fxpilot\checkout.json --var customer="Sample Inc." --retry 3 --screenshot-on-failure --report fxpilot\replay.xml
 ```
 
-`--var key=value` replaces `${key}` in step arguments, `--retry` retries a failing step, `--screenshot-on-failure` writes `fxpilot/failure-step-N.png`, and `--report` writes a JUnit XML file.
+`--var key=value` replaces `${key}` in step arguments (once: a value that contains `${other}` is typed as it is), `--screenshot-on-failure` writes `fxpilot/failure-step-N.png`, and `--report` writes a JUnit XML file, also when the plan cannot run, e.g. because a variable is missing.
+
+`--retry` repeats a failing step. Checks, reads and `fx_screenshot_diff` are repeated after every error. A step that changes the UI is repeated only after an error that shows it did not start (`NODE_NOT_FOUND`, `NODE_DISABLED`, `ACTION_NOT_STARTED`, app not reachable, ...), the same rule as `fx_retry`, so a click that failed half-way does not fire twice.
+
+A replay never creates or overwrites the baselines of `fx_screenshot_diff`: a missing baseline fails the step, and `update=true` in an older plan is ignored. Recordings no longer contain `update`. To write the baselines, run the plan once with `--update-baselines` (`fx_replay(updateBaselines=true)`) and check the images. A direct `fx_screenshot_diff` call still creates a missing baseline.
+
+`fx_assert` and `fx_wait_for` reject arguments they do not know, so a misspelled check fails instead of passing unchecked. `timeoutMs`, `sensitive`, `comment`, `description` and `note` are accepted without effect where a tool does not use them. `visible` means visible in the scene: a node in a hidden parent is not visible.
 
 Text entered into a `PasswordField` with `fx_set_text`, `fx_type`, `fx_text` or `fx_exec` is not written to the plan. The recording stores `${<fx:id>}` instead (`${password}` if the field has no usable id, `${password2}` for a second, different text) and lists these names under `secrets`. Secrets in ordinary text fields (a PIN, an API key) are marked by the caller: `fx_set_text(selector="pin", text="4711", sensitive=true)` records `${password}` the same way. A replay without all of them fails before the first step: pass them with `--var password=...` or `fx_replay(variables={"password": "..."})`. The same holds for every other `${name}` in the plan, so a forgotten `--var` never types a literal placeholder into the application.
+
+`fx_record_stop` also replaces the known secret values in the other steps, for example in an `fx_assert` that checks the text. An argument that equals a secret is always replaced. Inside a longer text, a secret of six or more characters is replaced anywhere, one of four or five characters only as a whole word, and a shorter one not at all. `fx:id` and CSS selectors, column, key and file names are left alone. A value that the application transforms, or that was typed in several parts, is not recognised: check a plan before you commit it.
+
+A `uid=` selector is only valid in the application run that issued it. The recording replaces it with `id=`, `accessible=`, `text=`, `tooltip=` or, as a last resort, a positional `ref=`. A `ref=`, or a `uid=` without a replacement, is listed under `warnings` in the plan and in the answer of `fx_record_stop`.
 
 ## Human-interaction recording
 
@@ -61,11 +79,11 @@ Selector priority: an `fx:id` (`id` for simple lowercase ids, `id=<fx:id>` for l
 
 Secrets: `PasswordField` text is always replaced by a `${variable}` (the field's `fx:id` when usable, else `password`, `password2`, ...; the same field and text reuse the same variable) and listed under `secrets`. Ordinary text inputs can be marked as sensitive with `node.getProperties().put("fxpilot.sensitive", true)`, the style class `fxpilot-sensitive` (on the field or an ancestor), or an `fx:id` containing `password`, `secret`, `token`, `passwd` or `credential` (or starting/ending with `pin`); they get the same `${password...}` redaction and `sensitive=true` in the step. Clear secret text never appears in the plan, skipped report, warnings or error message. As with agent recordings, replay requires all listed variables before the first step.
 
-Deny list and read-only mode: every recorded click, toggle, selection, tab, drag and menu entry is checked against `fxpilot.deny`; denied actions are skipped and reported, never recorded. Recording is observational, so `/record/*` remains available with `fxpilot.readonly=true` (normal driving actions stay blocked with `READ_ONLY`), and calls still require a POST and the usual token/host checks. Pause flushes pending text edits and selections first; actions while paused are ignored; discard clears steps and listeners and reports `discardedSteps`; conflicting control calls (starting while recording, pausing twice, stopping while idle) return `409 CONFLICT`.
+Deny list and read-only mode: every recorded click, toggle, selection, tab, drag and menu entry is checked against `fxpilot.deny`; denied actions are skipped and reported, never recorded. Recording is observational, so `/record/*` remains available with `fxpilot.readonly=true` (normal driving actions stay blocked with `READ_ONLY`), and calls still require a POST and the usual token/host checks. Pause flushes pending text edits and selections first; actions while paused are ignored; discard clears steps and listeners and reports `discardedSteps`; conflicting control calls (starting while recording, pausing twice, stopping while idle) return `409 CONFLICT`. If the application was restarted during a recording, `fx_record_stop` reports that the steps are lost and ends the recording, and `fx_record_discard` always ends it on the MCP side, so a new one can start.
 
 Attribution and caveats: property, selection and text changes are attributed to a user input dispatch (mouse or key event); the flag stays set through synchronous handler side effects of that dispatch and is cleared on the next event-loop turn. Later asynchronous `Platform.runLater`, `Timeline` or background-task updates are ignored, and FxPilot's own endpoint/replay actions remain ignored via the synthetic-event guard. Synchronous side effects of a user gesture (a button handler updating a field or selection) are recorded. All showing normal windows (stages, dialogs, new windows opened while recording) and popup windows are tracked; popup menu entries are resolved through the live menu model (with the model's `ActionEvent` handlers as fallback), and controls added to an existing scene later are tracked when focused for text input. Coordinate-based `fx_robot_drag` and WebView fallback steps remain layout/DPI-sensitive; the custom-control click heuristic records explicit mouse handlers and application-defined node/control subclasses while ignoring purely decorative standard containers without handlers; `fx_canvas`/`fx_web`/`fx_drag` plan steps replay according to the active tool profile (use `FXPILOT_TOOLS=all` where those tools are hidden). `fx_record_start(source="user")` rejects a second recording in either mode, and `fx_record_pause`/`fx_record_resume`/`fx_record_discard` work for both agent and user recordings (an agent recording ignores MCP calls while paused).
 
-Check a plan without touching the application, e.g. in a CI job before the app is up:
+Check a plan (its format, variables and whether its tools exist and are enabled) without touching the application, e.g. in a CI job before the app is up:
 
 ```bat
 java -jar fxpilot.jar --replay fxpilot\checkout.json --dry-run --var customer=x
@@ -79,6 +97,6 @@ java -jar fxpilot.jar --replay fxpilot\checkout.json --list-steps
 - The `port` argument is not recorded, so one plan runs against any app instance; `--port` overrides the target for replay.
 - `fx_robot_click` and `fx_robot_drag` record scene coordinates relative to the window (not absolute screen coordinates) and are sensitive to layout and display scaling.
 - Default delay between steps is 300 ms. Use `--delay 0` / `delayMs: 0` only for fully synchronous UIs.
-- Plan format: `{"fxpilot":"<version>","planVersion":1,"name":"...","createdAt":"...","steps":[{"tool":"fx_click","args":{...}}]}`. Plans without `planVersion` (recorded by 1.0 and 1.1) are version 1; a plan with a newer `planVersion` is rejected instead of being half understood. User recordings may add `"source":"user"`, `"secrets"`, `"skipped"` and `"warnings"`; replay ignores the extra fields.
+- Plan format: `{"fxpilot":"<version>","planVersion":1,"name":"...","createdAt":"...","steps":[{"tool":"fx_click","args":{...}}]}`. Plans without `planVersion` (recorded by 1.0 and 1.1) are version 1; a plan with a newer `planVersion` is rejected instead of being half understood. Recordings may add `"secrets"` and `"warnings"`, user recordings also `"source":"user"` and `"skipped"`; replay ignores the extra fields.
 - **Recordings contain the text you type into ordinary fields.** Passwords, sensitive-marked fields and agent `sensitive=true` text become `${variable}` placeholders, but ordinary fields are recorded as typed; do not commit plans with sensitive data.
 

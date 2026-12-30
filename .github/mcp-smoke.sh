@@ -10,15 +10,16 @@ out="$(printf '%s\n' \
   '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
   '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"fx_health","arguments":{}}}' \
-  | FXPILOT_URL=http://127.0.0.1:1 timeout 60 java "$@")"
+  | FXPILOT_URL=http://127.0.0.1:1 FXPILOT_TOKEN=none timeout 60 java "$@")"
 
 fail() {
   echo "MCP smoke test failed: $1" >&2
   echo "$out" >&2
   exit 1
 }
+# the two calls run in parallel and may answer in any order
 [ "$(printf '%s\n' "$out" | wc -l)" -eq 3 ] || fail "expected 3 replies"
 printf '%s\n' "$out" | sed -n 1p | grep -q '"protocolVersion":"2025-06-18"' || fail "initialize"
-printf '%s\n' "$out" | sed -n 2p | grep -q '"name":"fx_health"' || fail "tools/list"
-printf '%s\n' "$out" | sed -n 3p | grep -q 'Cannot reach the app' || fail "tools/call"
+printf '%s\n' "$out" | grep '"id":2' | grep -q '"name":"fx_health"' || fail "tools/list"
+printf '%s\n' "$out" | grep '"id":3' | grep -q 'Cannot reach the app' || fail "tools/call"
 echo "MCP server OK"

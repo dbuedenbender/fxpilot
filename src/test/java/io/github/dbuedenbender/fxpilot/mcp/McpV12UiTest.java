@@ -40,6 +40,7 @@ class McpV12UiTest {
     void start() throws Exception {
         TestUi.show();
         FxPilotServer.start(0, "none");
+        System.setProperty("fxpilot.token", "none");
         port = TestEndpoint.port();
         TableSnapshots.clear();
     }
@@ -47,6 +48,7 @@ class McpV12UiTest {
     @AfterEach
     void stop() {
         FxPilotServer.stop();
+        System.clearProperty("fxpilot.token");
     }
 
     private Map<String, Object> call(String tool, Object... kv) throws Exception {

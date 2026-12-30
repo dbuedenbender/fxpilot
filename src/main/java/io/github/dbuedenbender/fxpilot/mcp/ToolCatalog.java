@@ -168,7 +168,14 @@ final class ToolCatalog {
         if (blocked != null) {
             return Results.toolError(blocked);
         }
-        Map<String, Object> result = invoke(name, a, EndpointClient.baseUrl(a.get("port")));
+        String base;
+        try {
+            base = EndpointClient.baseUrl(a.get("port"));
+        } catch (RpcError ex) {
+            return Results.toolError(ex.getMessage());
+        }
+        Recorder.beforeCall(a, base);
+        Map<String, Object> result = invoke(name, a, base);
         Recorder.recordStep(name, a, result);
         return result;
     }
@@ -208,7 +215,9 @@ final class ToolCatalog {
         }
         try {
             return e.handler.call(a, base);
-        } catch (ToolError ex) {
+        } catch (ToolError | RpcError ex) {
+            // MCP: invalid input is a tool result with isError, which the model sees and can correct; JSON-RPC
+            // errors are for unknown tools and malformed requests
             return Results.toolError(ex.getMessage());
         } catch (Json.ParseException ex) {
             return Results.toolError("Invalid JSON: " + ex.getMessage());

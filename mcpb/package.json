@@ -1,0 +1,8 @@
+{
+  "name": "fxpilot-mcpb-build",
+  "description": "Pins the MCPB packer used by scripts/build-mcpb.sh; not part of the bundle.",
+  "private": true,
+  "devDependencies": {
+    "@anthropic-ai/mcpb": "2.1.2"
+  }
+}

@@ -54,7 +54,8 @@ The app must be started with the same token:
 -javaagent:C:\path\to\fxpilot.jar=port=8765,token=your-token
 ```
 
-`token=none` turns authentication off; do not use it for anything but a local test.
+`token=none` turns authentication off; do not use it for anything but a local test. From 1.4 the MCP server accepts
+such an app only with `FXPILOT_TOKEN=none` in its environment.
 
 ## Multiple applications
 

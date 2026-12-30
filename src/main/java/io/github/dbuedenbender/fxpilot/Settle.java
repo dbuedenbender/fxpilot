@@ -42,7 +42,16 @@ final class Settle {
         if (settleMs == 0) {
             return action.get();
         }
-        Set<Window> before = FxThread.query(Dialogs::modalWindows);
+        Set<Window> before;
+        try {
+            before = FxThread.query(Dialogs::modalWindows);
+        } catch (FxPilotException e) {
+            if (Codes.FX_THREAD_TIMEOUT.equals(e.code)) {
+                throw new FxPilotException(503, Codes.ACTION_NOT_STARTED, e.getMessage()
+                        + ". The action was not started; it is safe to retry.");
+            }
+            throw e;
+        }
         Map<String, Object> result = action.get();
         if (!"done".equals(result.get("status"))) {
             return result; // pending already lists the dialog, errors are thrown

@@ -17,6 +17,7 @@ package io.github.dbuedenbender.fxpilot.mcp;
 
 import io.github.dbuedenbender.fxpilot.internal.Json;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -43,6 +44,18 @@ final class ReplayRunner {
     /** Replays in progress; a plan that replays a plan would recurse without end. */
     private static int replayDepth;
 
+    /** Set while a plan runs, also for steps nested in fx_batch or fx_retry; the handlers run on this thread. */
+    private static final ThreadLocal<Boolean> BASELINE_UPDATES = new ThreadLocal<>();
+
+    /** Whether the running replay may write screenshot baselines; null outside a replay. */
+    static Boolean baselineUpdates() {
+        return BASELINE_UPDATES.get();
+    }
+
+    static boolean replaying() {
+        return BASELINE_UPDATES.get() != null;
+    }
+
     static Map<String, Object> replay(Map<String, Object> a) throws Exception {
         return replay(a, false);
     }
@@ -54,11 +67,48 @@ final class ReplayRunner {
         }
         replayDepth++;
         try {
-            return replayPlan(a, cliMode);
+            BASELINE_UPDATES.set(boolArg(a, "updateBaselines", false));
+            Map<String, Object> result = replayPlan(a, cliMode);
+            Object structured = result.get("structuredContent");
+            Object planError = structured instanceof Map ? ((Map<?, ?>) structured).get("error") : null;
+            if (planError != null) {
+                writePlanFailure(a, String.valueOf(planError));
+            }
+            return result;
+        } catch (RpcError | Json.ParseException e) {
+            writePlanFailure(a, e.getMessage());
+            throw e;
         } finally {
+            BASELINE_UPDATES.remove();
             replayDepth--;
         }
     }
+
+    /** A plan that cannot run still gets its JUnit report, or CI would show no test instead of a failed one. */
+    private static void writePlanFailure(Map<String, Object> a, String message) {
+        try {
+            writeReport(a, 1, 1, "      <testcase name=\"plan\" classname=\"fxpilot\"><failure message=\""
+                    + xml(message) + "\"/></testcase>\n");
+        } catch (IOException | RuntimeException e) {
+            System.err.println("[fxpilot] cannot write the JUnit report: " + e.getMessage());
+        }
+    }
+
+    private static void writeReport(Map<String, Object> a, int tests, int failures, String testcases) throws IOException {
+        String junitReport = Results.str(a.get("junitReport"));
+        if (junitReport == null || junitReport.isBlank()) {
+            return;
+        }
+        Path reportPath = ToolCatalog.writablePath(junitReport);
+        if (reportPath.getParent() != null) {
+            Files.createDirectories(reportPath.getParent());
+        }
+        String reportXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<testsuite name=\"fxpilot\" tests=\"" + tests + "\" failures=\"" + failures + "\">\n"
+                + testcases + "</testsuite>\n";
+        Files.writeString(reportPath, reportXml, StandardCharsets.UTF_8);
+    }
+
     private static Map<String, Object> replayPlan(Map<String, Object> a, boolean cliMode) throws Exception {
         Object file = a.get("file");
         if (file == null || String.valueOf(file).isBlank()) {
@@ -67,7 +117,7 @@ final class ReplayRunner {
         // the CLI user picks the plan; an MCP client is held to the working directory like for writes
         Path path = cliMode ? Path.of(String.valueOf(file)) : ToolCatalog.readablePath(String.valueOf(file));
         if (!Files.isReadable(path)) {
-            return Results.toolError("Cannot read plan file " + path.toAbsolutePath());
+            return planError("Cannot read plan file " + path.toAbsolutePath());
         }
         Map<String, Object> plan = Results.asMap(Json.parse(readPlan(path)));
         Object rawVersion = plan.get("planVersion");
@@ -81,6 +131,9 @@ final class ReplayRunner {
             return planError("Plan " + path.getFileName() + " has no steps array");
         }
         List<?> steps = (List<?>) rawSteps;
+        if (steps.isEmpty()) {
+            return planError("Plan " + path.getFileName() + " has no steps, so a replay would check nothing");
+        }
         validateSteps(steps);
         boolean stopOnError = boolArg(a, "stopOnError", true);
         boolean screenshotOnFailure = boolArg(a, "screenshotOnFailure", false);
@@ -117,6 +170,12 @@ final class ReplayRunner {
         }
         boolean listSteps = boolArg(a, "listSteps", false);
         boolean dryRun = boolArg(a, "dryRun", false);
+        if (dryRun) {
+            List<String> notRunnable = notRunnable(steps, variables);
+            if (!notRunnable.isEmpty()) {
+                return planError("Plan " + path.getFileName() + " cannot run:\n  " + String.join("\n  ", notRunnable));
+            }
+        }
         if (listSteps || dryRun) {
             return checkOnly(path, steps, listSteps, dryRun);
         }
@@ -141,13 +200,7 @@ final class ReplayRunner {
             Map<String, Object> result = null;
             for (int attempt = 0; attempt <= retries; attempt++) {
                 try {
-                    String blocked = ToolCatalog.dangerousBlocked(tool, args);
-                    if (blocked == null) {
-                        ToolCatalog.Entry entry = ToolCatalog.entry(tool);
-                        if (entry != null && !ToolCatalog.enabled(entry)) {
-                            blocked = ToolPolicy.disabledReason(tool, entry);
-                        }
-                    }
+                    String blocked = blocked(tool, args);
                     result = blocked != null ? Results.toolError(blocked)
                             : "fx_assert".equals(tool) ? Assertions.assertNode(args, false)
                             : ToolCatalog.invoke(tool == null ? "" : tool, args, EndpointClient.baseUrl(args.get("port")));
@@ -160,6 +213,12 @@ final class ReplayRunner {
                     break;
                 }
                 if (attempt < retries) {
+                    ToolCatalog.Entry entry = ToolCatalog.entry(tool);
+                    if (entry == null || !ToolHandlers.mayRepeat(entry, args, Results.textOf(result))) {
+                        // like fx_retry: a click that failed half-way must not fire twice
+                        result = Results.toolError(Results.textOf(result) + " (not retried: the action may have happened)");
+                        break;
+                    }
                     Thread.sleep(200);
                 }
             }
@@ -192,17 +251,7 @@ final class ReplayRunner {
             }
         }
         long duration = System.currentTimeMillis() - started;
-        String junitReport = Results.str(a.get("junitReport"));
-        if (junitReport != null && !junitReport.isBlank()) {
-            Path reportPath = ToolCatalog.writablePath(junitReport);
-            if (reportPath.getParent() != null) {
-                Files.createDirectories(reportPath.getParent());
-            }
-            String reportXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                    + "<testsuite name=\"fxpilot\" tests=\"" + (passed + failed) + "\" failures=\"" + failed + "\">\n"
-                    + report + "</testsuite>\n";
-            Files.writeString(reportPath, reportXml, StandardCharsets.UTF_8);
-        }
+        writeReport(a, passed + failed, failed, report.toString());
         String summary = "Replay " + path.getFileName() + ": " + (passed + failed) + "/" + steps.size()
                 + " step(s), passed=" + passed + ", failed=" + failed + ", durationMs=" + duration
                 + ", status=" + (failed == 0 ? "PASS" : "FAIL");
@@ -248,6 +297,51 @@ final class ReplayRunner {
         }
     }
 
+    /** Why a step may not run (FXPILOT_DANGEROUS, FXPILOT_EXEC, tool profile), or null. */
+    private static String blocked(String tool, Map<String, Object> args) {
+        String blocked = ToolCatalog.dangerousBlocked(tool, args);
+        ToolCatalog.Entry entry = ToolCatalog.entry(tool);
+        return blocked == null && entry != null && !ToolCatalog.enabled(entry)
+                ? ToolPolicy.disabledReason(tool, entry) : blocked;
+    }
+
+    /** The steps that would fail in this session whatever the app does: unknown and disabled tools. */
+    private static List<String> notRunnable(List<?> steps, Map<String, Object> variables) {
+        List<String> problems = new ArrayList<>();
+        for (int i = 0; i < steps.size(); i++) {
+            Map<String, Object> step = Results.asMap(steps.get(i));
+            Map<String, Object> args = step.get("args") == null ? Map.of() : Results.asMap(step.get("args"));
+            checkTool("step " + (i + 1), Results.str(step.get("tool")), resolveArgs(args, variables), problems);
+        }
+        return problems;
+    }
+
+    private static void checkTool(String where, String tool, Map<String, Object> args, List<String> problems) {
+        if (tool == null || ToolCatalog.entry(tool) == null) {
+            problems.add(where + ": unknown tool " + tool);
+            return;
+        }
+        String blocked = "fx_replay".equals(tool) ? "fx_replay cannot run inside a replayed plan" : blocked(tool, args);
+        if (blocked != null) {
+            problems.add(where + ": " + blocked);
+        } else if ("fx_retry".equals(tool)) {
+            checkTool(where + " (fx_retry)", Results.str(args.get("tool")), nestedArgs(args), problems);
+        } else if ("fx_batch".equals(tool) && args.get("calls") instanceof List) {
+            List<?> calls = (List<?>) args.get("calls");
+            for (int i = 0; i < calls.size(); i++) {
+                if (calls.get(i) instanceof Map) {
+                    Map<String, Object> call = Results.asMap(calls.get(i));
+                    checkTool(where + " (fx_batch call " + (i + 1) + ")", Results.str(call.get("tool")), nestedArgs(call),
+                            problems);
+                }
+            }
+        }
+    }
+
+    private static Map<String, Object> nestedArgs(Map<String, Object> call) {
+        return call.get("args") instanceof Map ? Results.asMap(call.get("args")) : Map.of();
+    }
+
     /** dryRun/listSteps: the plan was read and its variables resolve; nothing is sent to the app. */
     private static Map<String, Object> checkOnly(Path path, List<?> steps, boolean listSteps, boolean dryRun) {
         Map<String, Object> structured = new LinkedHashMap<>();
@@ -269,7 +363,7 @@ final class ReplayRunner {
             return Results.text(list.toString(), structured);
         }
         return Results.text("Dry run " + path.getFileName() + ": " + steps.size()
-                + " step(s), variables OK, status=PASS", structured);
+                + " step(s), variables OK, tools OK, status=PASS", structured);
     }
 
     private static Map<String, Object> planError(String message) {
@@ -310,11 +404,9 @@ final class ReplayRunner {
 
     private static Object resolveValue(Object value, Map<String, Object> variables) {
         if (value instanceof String) {
-            String text = (String) value;
-            for (Map.Entry<String, Object> var : variables.entrySet()) {
-                text = text.replace("${" + var.getKey() + "}", String.valueOf(var.getValue()));
-            }
-            return text;
+            // one pass: a value that itself contains ${other} is data and is typed as it is
+            return PLACEHOLDER.matcher((String) value).replaceAll(m -> java.util.regex.Matcher.quoteReplacement(
+                    variables.containsKey(m.group(1)) ? String.valueOf(variables.get(m.group(1))) : m.group()));
         }
         if (value instanceof Map) {
             return resolveArgs(Results.asMap(value), variables);

@@ -46,6 +46,10 @@ final class RecordingSession {
     private boolean paused;
     /** Variable name per PasswordField and typed text (node ref + NUL + text) that the recording replaced. */
     private Map<String, String> secrets;
+    /** Replacement per uid= selector of the current recording, looked up before the action can remove the node. */
+    private Map<String, String> stableSelectors;
+    /** Steps of an agent recording that will probably not replay in another run of the application. */
+    private List<Map<String, Object>> stepWarnings;
     /** Endpoint base URL of a user-interaction recording, used when later calls omit port. */
     private String recordingBase;
     /** A stopped user-interaction plan that could not be written yet (bad or forbidden path). */
@@ -56,7 +60,8 @@ final class RecordingSession {
     /** Arguments that carry the text an action puts into its target node. */
     private static final List<String> TEXT_ARGS = List.of("text", "value");
 
-    synchronized boolean isRecording() {
+    /** Without the lock: the thread that reads the client's messages asks, and must not wait for a running call. */
+    boolean isRecording() {
         return mode != null;
     }
 
@@ -78,6 +83,8 @@ final class RecordingSession {
         mode = Mode.AGENT;
         recording = new ArrayList<>();
         secrets = new LinkedHashMap<>();
+        stableSelectors = new LinkedHashMap<>();
+        stepWarnings = new ArrayList<>();
         recordingName = resolvedName;
         recordingStartedAt = Instant.now().toString();
         paused = false;
@@ -128,7 +135,7 @@ final class RecordingSession {
         if (mode == Mode.USER) {
             return stopUserRecording(a);
         }
-        List<Object> steps = recording;
+        List<Object> steps = withoutSecretValues(recording);
         Map<String, Object> plan = new LinkedHashMap<>();
         plan.put("fxpilot", FxPilotMcpServer.VERSION);
         plan.put("planVersion", Recorder.PLAN_VERSION);
@@ -139,6 +146,9 @@ final class RecordingSession {
             plan.put("secrets", secretNames);
         }
         plan.put("steps", steps);
+        if (!stepWarnings.isEmpty()) {
+            plan.put("warnings", stepWarnings);
+        }
         Object override = a.get("name");
         if (override != null && !String.valueOf(override).isBlank()) {
             plan.put("name", String.valueOf(override));
@@ -155,9 +165,25 @@ final class RecordingSession {
             Files.createDirectories(path.getParent());
         }
         Files.writeString(path, json, StandardCharsets.UTF_8);
+        String warnings = warningsHint(stepWarnings);
         clearRecording();
         return Results.text("Recording '" + plan.get("name") + "' stopped: " + steps.size()
-                + " step(s) written to " + path.toAbsolutePath() + secretsHint(secretNames));
+                + " step(s) written to " + path.toAbsolutePath() + secretsHint(secretNames) + warnings);
+    }
+
+    private List<Object> withoutSecretValues(List<Object> steps) {
+        Map<String, String> variables = new LinkedHashMap<>();
+        for (Map.Entry<String, String> e : secrets.entrySet()) {
+            variables.putIfAbsent(e.getKey().substring(e.getKey().indexOf('\0') + 1), e.getValue());
+        }
+        SecretScrubber scrubber = new SecretScrubber(variables);
+        List<Object> out = new ArrayList<>();
+        for (Object step : steps) {
+            Map<String, Object> copy = new LinkedHashMap<>(Results.asMap(step));
+            copy.put("args", scrubber.scrub(Results.asMap(copy.get("args"))));
+            out.add(copy);
+        }
+        return out;
     }
 
     private Map<String, Object> stopUserRecording(Map<String, Object> a) throws Exception {
@@ -175,7 +201,16 @@ final class RecordingSession {
                 body = EndpointClient.post("/record/stop", new LinkedHashMap<>(), base);
             } catch (RpcError e) {
                 throw e;
-            } catch (HttpFailure | IOException e) {
+            } catch (HttpFailure e) {
+                if ("CONFLICT".equals(e.code)) {
+                    String lost = recordingName;
+                    clearRecording();
+                    return Results.toolError(e.getMessage() + "\nThe application no longer has the recording '" + lost
+                            + "', probably because it was restarted; its steps are lost. Start again with "
+                            + "fx_record_start.");
+                }
+                return endpointFailure(e, base);
+            } catch (IOException e) {
                 return endpointFailure(e, base);
             }
             Object parsed;
@@ -302,10 +337,17 @@ final class RecordingSession {
             String body;
             try {
                 body = EndpointClient.post("/record/discard", new LinkedHashMap<>(), base);
-            } catch (RpcError e) {
-                throw e;
             } catch (Exception e) {
-                return endpointFailure(e, base);
+                if (e instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                clearRecording();
+                if (e instanceof HttpFailure && "CONFLICT".equals(((HttpFailure) e).code)) {
+                    return Results.text("Recording discarded. The application had already dropped it, probably because "
+                            + "it was restarted.");
+                }
+                return Results.text("Recording discarded here, but the application did not confirm it and may still be "
+                        + "recording: " + Results.textOf(endpointFailure(e, base)));
             }
             count = 0;
             try {
@@ -386,6 +428,8 @@ final class RecordingSession {
         mode = null;
         recording = null;
         secrets = null; // its keys hold the typed passwords
+        stableSelectors = null;
+        stepWarnings = null;
         paused = false;
         recordingName = null;
         recordingStartedAt = null;
@@ -403,12 +447,63 @@ final class RecordingSession {
                 + "} instead. Pass the values on replay (fx_replay variables or --var " + names.get(0) + "=...).";
     }
 
+    /** Looks up stable selectors for the uid= selectors of a call that is about to run and may be recorded. */
+    void beforeCall(Map<String, Object> args, String base) throws InterruptedException {
+        Map<String, String> target;
+        synchronized (this) {
+            if (mode != Mode.AGENT || paused) {
+                return;
+            }
+            target = stableSelectors;
+        }
+        // the lookups are HTTP calls that can take seconds, so they run without the lock
+        Map<String, String> found = new LinkedHashMap<>();
+        for (String uid : StableSelectors.uids(args)) {
+            String stable = StableSelectors.resolve(uid, base);
+            if (stable != null) {
+                found.put(uid, stable);
+            }
+        }
+        synchronized (this) {
+            target.putAll(found);
+        }
+    }
+
+    /** Adds the step with stable selectors, or with a warning where the plan depends on this run or on positions. */
+    private void addStep(String tool, Map<String, Object> args) {
+        for (String uid : StableSelectors.uids(args)) {
+            String stable = stableSelectors.get(uid);
+            if (stable == null) {
+                warn(tool, uid, "no stable selector was found for " + uid + ", which is only valid in this run of the "
+                        + "application; replace it before replaying the plan");
+            } else if (stable.startsWith("ref=")) {
+                warn(tool, stable, uid + " was replaced by a positional ref=, which breaks when the layout changes; "
+                        + "give the node an fx:id");
+            }
+        }
+        Map<String, Object> step = new LinkedHashMap<>();
+        step.put("tool", tool);
+        step.put("args", StableSelectors.replace(args, stableSelectors));
+        recording.add(step);
+    }
+
+    private void warn(String tool, String target, String reason) {
+        Map<String, Object> warning = new LinkedHashMap<>();
+        warning.put("action", tool);
+        warning.put("reason", "step " + (recording.size() + 1) + ": " + reason);
+        warning.put("target", target);
+        stepWarnings.add(warning);
+    }
+
     synchronized void recordStep(String tool, Map<String, Object> args, Map<String, Object> result) {
         if (mode != Mode.AGENT || recording == null || paused
                 || Boolean.TRUE.equals(result.get("isError")) || !ToolCatalog.isRecorded(tool)) {
             return;
         }
         Map<String, Object> recorded = copyArgs(args);
+        if ("fx_screenshot_diff".equals(tool)) {
+            recorded.remove("update"); // a replay must compare with the baseline, not replace it
+        }
         Map<?, ?> body = resultBody(result);
         Map<?, ?> passwordField = passwordFieldOf(body);
         String text = firstText(recorded);
@@ -417,15 +512,13 @@ final class RecordingSession {
         } else if (sensitiveFlag(recorded) && text != null) {
             // a PIN or API key in an ordinary TextField: the caller marks it, the endpoint cannot know
             redact(recorded, "${" + secretName(null, text) + "}");
-        } else if (text != null && !text.isEmpty() && isPending(body) && mayTargetPasswordField(tool, recorded)) {
+        } else if (text != null && !text.isEmpty() && isPending(body) && !isOrdinaryField(body)
+                && mayTargetPasswordField(tool, recorded)) {
             // A pending action may not yet have reached the endpoint task (or its target node info is missing).
             // Conservatively redact text/value instead of ever writing a possible password into a plan.
             redact(recorded, "${" + secretName(null, text) + "}");
         }
-        Map<String, Object> step = new LinkedHashMap<>();
-        step.put("tool", tool);
-        step.put("args", recorded);
-        recording.add(step);
+        addStep(tool, recorded);
     }
 
     private static Map<?, ?> resultBody(Map<String, Object> result) {
@@ -444,6 +537,12 @@ final class RecordingSession {
     private static Map<?, ?> passwordFieldOf(Map<?, ?> body) {
         Object node = body == null ? null : body.get("node");
         return node instanceof Map && Boolean.TRUE.equals(((Map<?, ?>) node).get("redacted")) ? (Map<?, ?>) node : null;
+    }
+
+    /** A pending answer names its target with redacted=false when it is known not to be a PasswordField. */
+    private static boolean isOrdinaryField(Map<?, ?> body) {
+        Object node = body == null ? null : body.get("node");
+        return node instanceof Map && Boolean.FALSE.equals(((Map<?, ?>) node).get("redacted"));
     }
 
     private static boolean isPending(Map<?, ?> body) {
@@ -517,10 +616,7 @@ final class RecordingSession {
         if (mode != Mode.AGENT || recording == null || paused) {
             return;
         }
-        Map<String, Object> step = new LinkedHashMap<>();
-        step.put("tool", "fx_assert");
-        step.put("args", copyArgs(args));
-        recording.add(step);
+        addStep("fx_assert", copyArgs(args));
     }
 
     /** Recorded plans must be portable, so the target port is not part of the plan. */

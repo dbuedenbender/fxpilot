@@ -21,6 +21,7 @@ import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBoxBase;
 import javafx.scene.control.Control;
+import javafx.scene.control.IndexedCell;
 import javafx.scene.control.MultipleSelectionModel;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
@@ -28,15 +29,21 @@ import javafx.scene.control.TableColumnBase;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TablePosition;
 import javafx.scene.control.TextInputControl;
+import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeTableCell;
 import javafx.scene.control.TreeTableColumn;
 import javafx.scene.control.TreeTablePosition;
 import javafx.scene.control.TreeTableView;
+import javafx.scene.control.cell.PropertyValueFactory;
+import javafx.scene.control.cell.TreeItemPropertyValueFactory;
 
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntFunction;
+import java.util.function.Supplier;
 
 import static io.github.dbuedenbender.fxpilot.TableGrid.Condition;
 import static io.github.dbuedenbender.fxpilot.TableGrid.Grid;
@@ -180,7 +187,9 @@ final class TableOps {
             TableView<?> table = (TableView<?>) node;
             TableColumn<?, ?> col = tableColumn(table, column);
             requireRow(node, row);
-            table.getSelectionModel().clearAndSelect(row);
+            if (table.getSelectionModel() != null) {
+                table.getSelectionModel().clearAndSelect(row);
+            }
             table.scrollTo(row);
             table.edit(row, (TableColumn) col);
             return;
@@ -189,7 +198,9 @@ final class TableOps {
             TreeTableView<?> table = (TreeTableView<?>) node;
             TreeTableColumn<?, ?> col = treeTableColumn(table, column);
             requireRow(node, row);
-            table.getSelectionModel().clearAndSelect(row);
+            if (table.getSelectionModel() != null) {
+                table.getSelectionModel().clearAndSelect(row);
+            }
             table.scrollTo(row);
             table.edit(row, (TreeTableColumn) col);
             return;
@@ -219,6 +230,7 @@ final class TableOps {
             clickedTable[0] = n;
             clickedRow[0] = row(n, p);
             Node cell = cellNode(n, clickedRow[0], column, true);
+            DenyList.checkDenied("cell " + clickedRow[0] + "/" + column, cell);
             InputOps.clickNode(cell, Params.opt(p, "button", "PRIMARY"), clicks, p.get("modifiers"));
         });
         if ("done".equals(result.get("status")) && clickedTable[0] != null) {
@@ -407,7 +419,8 @@ final class TableOps {
     /**
      * Commits a new cell value the way an edited cell does: an edit-commit event on the column, which runs the
      * column's onEditCommit handler (by default it writes the value to the cell's property). This does not
-     * depend on the cell being rendered, unlike typing into the editor.
+     * depend on the cell being rendered, unlike typing into the editor. The text becomes a value of the column's
+     * type first, see {@link ValueTexts#cellValue}.
      */
     static void tableCellSet(Node node, Map<String, String> p) {
         int row = row(node, p);
@@ -421,8 +434,12 @@ final class TableOps {
                 if (row < 0 || row >= TableInfo.size(table.getItems())) {
                     throw new FxPilotException(404, Codes.ROW_NOT_FOUND, "Row " + row + " not found");
                 }
+                Object typed = ValueTexts.cellValue(cell(() -> (IndexedCell) col.getCellFactory().call(col)),
+                        col.getCellObservableValue(row),
+                        () -> columnType(col.getCellData(row), col.getCellValueFactory(), table.getItems().get(row),
+                                table.getItems().size(), col::getCellData), value, col.getText());
                 Event.fireEvent(col, new TableColumn.CellEditEvent(table, new TablePosition(table, row, col),
-                        TableColumn.editCommitEvent(), value));
+                        TableColumn.editCommitEvent(), typed));
                 table.refresh();
                 return;
             }
@@ -433,15 +450,61 @@ final class TableOps {
                 if (row < 0 || row >= table.getExpandedItemCount()) {
                     throw new FxPilotException(404, Codes.ROW_NOT_FOUND, "Row " + row + " not found");
                 }
+                TreeItem item = table.getTreeItem(row);
+                Object typed = ValueTexts.cellValue(cell(() -> (IndexedCell) col.getCellFactory().call(col)),
+                        col.getCellObservableValue(row),
+                        () -> columnType(TableInfo.treeTableCellValue(col, table, item), col.getCellValueFactory(),
+                                item == null ? null : item.getValue(), table.getExpandedItemCount(),
+                                r -> TableInfo.treeTableCellValue(col, table, table.getTreeItem(r))), value, col.getText());
                 Event.fireEvent(col, new TreeTableColumn.CellEditEvent(table, new TreeTablePosition(table, row, col),
-                        TreeTableColumn.editCommitEvent(), value));
+                        TreeTableColumn.editCommitEvent(), typed));
                 table.refresh();
                 return;
             }
         } catch (ClassCastException e) {
-            throw new FxPilotException(400, Codes.INVALID_VALUE, "Column '" + column + "' does not hold text values: " + e.getMessage());
+            throw new FxPilotException(400, Codes.INVALID_VALUE, "Column '" + column + "' does not accept this value: " + e.getMessage());
         }
         throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, Selectors.typeName(node) + " is not a TableView/TreeTableView");
+    }
+
+    /** A cell to ask for its string converter and choices, or null when the application's factory fails. */
+    private static IndexedCell<?> cell(Supplier<IndexedCell<?>> factory) {
+        try {
+            return factory.get();
+        } catch (RuntimeException | LinkageError e) {
+            return null;
+        }
+    }
+
+    /** Rows searched for a value that shows the type of a column whose own cell is empty. */
+    private static final int MAX_TYPE_ROWS = 1000;
+
+    /** Type of the values in a column: of the cell itself, else of the bean getter behind it or of another row. */
+    private static Class<?> columnType(Object current, Object valueFactory, Object bean, int rows, IntFunction<Object> values) {
+        if (current != null) {
+            return current.getClass();
+        }
+        String property = valueFactory instanceof PropertyValueFactory ? ((PropertyValueFactory) valueFactory).getProperty()
+                : valueFactory instanceof TreeItemPropertyValueFactory
+                ? ((TreeItemPropertyValueFactory) valueFactory).getProperty() : null;
+        if (bean != null && property != null && !property.isEmpty()) {
+            try {
+                Class<?> type = bean.getClass().getMethod("get" + Character.toUpperCase(property.charAt(0))
+                        + property.substring(1)).getReturnType();
+                if (type.isEnum() || type != Object.class && !Modifier.isAbstract(type.getModifiers())) {
+                    return type;
+                }
+            } catch (NoSuchMethodException e) {
+                // a property without getter; the other rows may tell
+            }
+        }
+        for (int r = 0; r < rows && r < MAX_TYPE_ROWS; r++) {
+            Object value = values.apply(r);
+            if (value != null) {
+                return value.getClass();
+            }
+        }
+        return null;
     }
 
     private static void requireEditable(boolean editable, String column) {

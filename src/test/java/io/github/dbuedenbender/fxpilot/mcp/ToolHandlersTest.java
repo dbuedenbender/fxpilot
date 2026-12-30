@@ -15,8 +15,12 @@
  */
 package io.github.dbuedenbender.fxpilot.mcp;
 
+import io.github.dbuedenbender.fxpilot.internal.EndpointProof;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -36,6 +40,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Argument validation and batch handling of the MCP tool wrappers, without a running app. */
 class ToolHandlersTest {
+
+    @TempDir
+    java.nio.file.Path tokenDir;
+
+    @BeforeEach
+    void acceptTheFakeEndpointsWithoutToken() {
+        System.setProperty("fxpilot.tokenDir", tokenDir.toString());
+        System.setProperty("fxpilot.token", "none");
+    }
+
+    @AfterEach
+    void resetTokenSettings() {
+        System.clearProperty("fxpilot.tokenDir");
+        System.clearProperty("fxpilot.token");
+    }
 
     @Test
     void retryRejectsMissingNestedAndUnknownTools() {
@@ -292,12 +311,24 @@ class ToolHandlersTest {
                     while ((line = reader.readLine()) != null && !line.isEmpty()) {
                         head.append(line).append('\n');
                     }
+                    OutputStream out = socket.getOutputStream();
+                    if (head.indexOf("GET /proof?nonce=") == 0) {
+                        // the challenge before a request with a token; the request follows on this connection
+                        String nonce = head.substring(17, head.indexOf(" HTTP/"));
+                        byte[] proof = ("{\"auth\":\"token\",\"proof\":\"" + EndpointProof.compute("fresh-token",
+                                server.getLocalPort(), nonce) + "\"}").getBytes(StandardCharsets.US_ASCII);
+                        out.write(("HTTP/1.1 200 X\r\nContent-Length: " + proof.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+                        out.write(proof);
+                        head.setLength(0);
+                        while ((line = reader.readLine()) != null && !line.isEmpty()) {
+                            head.append(line).append('\n');
+                        }
+                    }
                     heads.add(head.toString());
                     if (i == 0 && beforeFirstAnswer != null) {
                         beforeFirstAnswer.run();
                     }
                     byte[] body = bodies.get(i).getBytes(StandardCharsets.UTF_8);
-                    OutputStream out = socket.getOutputStream();
                     out.write(("HTTP/1.1 " + statuses.get(i) + " X\r\nContent-Type: application/json\r\nContent-Length: "
                             + body.length + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
                     out.write(body);

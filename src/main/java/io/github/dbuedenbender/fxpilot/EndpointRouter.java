@@ -15,6 +15,7 @@
  */
 package io.github.dbuedenbender.fxpilot;
 
+import io.github.dbuedenbender.fxpilot.internal.EndpointProof;
 import io.github.dbuedenbender.fxpilot.internal.Json;
 import com.sun.net.httpserver.HttpExchange;
 import javafx.scene.Node;
@@ -41,6 +42,8 @@ final class EndpointRouter {
     private static final int MAX_BODY_BYTES = 1 << 20;
 
     private final FxPilotServer server;
+    /** Answer of /record/stop that no client has received yet; read and written on the FX thread or after it. */
+    private volatile Map<String, Object> undeliveredPlan;
 
     EndpointRouter(FxPilotServer server) {
         this.server = server;
@@ -48,15 +51,27 @@ final class EndpointRouter {
     void handle(HttpExchange ex) throws IOException {
         server.requests.incrementAndGet();
         String path = ex.getRequestURI().getPath();
+        boolean authorized = false;
         try {
-            if (!server.fromLoopbackClient(ex) || !server.authorized(ex)) {
+            if (!server.fromLoopbackClient(ex)) {
                 return;
             }
+            if (EndpointProof.PATH.equals(path) && "GET".equalsIgnoreCase(ex.getRequestMethod())) {
+                Map<String, String> challenge = new HashMap<>();
+                parse(ex.getRequestURI().getRawQuery(), challenge);
+                sendJson(ex, 200, server.proof(challenge.get("nonce")));
+                return;
+            }
+            if (!server.authorized(ex)) {
+                return;
+            }
+            authorized = true;
             String method = ex.getRequestMethod();
             if (!"GET".equalsIgnoreCase(method) && !"POST".equalsIgnoreCase(method)) {
                 throw new FxPilotException(405, Codes.METHOD_NOT_ALLOWED, "only GET and POST are supported");
             }
             Map<String, String> p = params(ex);
+            RequestWatchdog.requestRead();
             if (isPost(ex)) {
                 server.audit.request(method.toUpperCase(Locale.ROOT), path, p);
             }
@@ -203,7 +218,7 @@ final class EndpointRouter {
                     break;
                 case "/record/start":
                     requirePostOnly(ex);
-                    sendJson(ex, 200, FxThread.query(() -> server.recorder.start(p.get("name"))));
+                    sendJson(ex, 200, FxThread.query(() -> startRecording(p.get("name"))));
                     break;
                 case "/record/status":
                     sendJson(ex, 200, FxThread.query(server.recorder::status));
@@ -218,11 +233,12 @@ final class EndpointRouter {
                     break;
                 case "/record/discard":
                     requirePostOnly(ex);
-                    sendJson(ex, 200, FxThread.query(server.recorder::discard));
+                    sendJson(ex, 200, FxThread.query(this::discardRecording));
                     break;
                 case "/record/stop":
                     requirePostOnly(ex);
-                    sendJson(ex, 200, FxThread.query(server.recorder::stop));
+                    sendJson(ex, 200, FxThread.query(this::stopRecording));
+                    undeliveredPlan = null;
                     break;
                 case "/screenshot":
                     Window w = FxThread.query(() -> Selectors.window(p.get("window")));
@@ -232,6 +248,7 @@ final class EndpointRouter {
                     double shotWidth = Params.doubleVal(p, "width", -1);
                     double shotHeight = Params.doubleVal(p, "height", -1);
                     byte[] png = Screenshots.screenshot(w, node, shotX, shotY, shotWidth, shotHeight);
+                    RequestWatchdog.responseStarts();
                     ex.getResponseHeaders().set("Content-Type", "image/png");
                     ex.sendResponseHeaders(200, png.length);
                     try (OutputStream os = ex.getResponseBody()) {
@@ -242,18 +259,59 @@ final class EndpointRouter {
                     throw new FxPilotException(404, Codes.UNKNOWN_ENDPOINT, "unknown endpoint " + path);
             }
         } catch (FxPilotException e) {
-            server.failed(path, e.code);
+            failed(authorized, path, e.code);
             sendError(ex, e.status, e.code, e.getMessage(), e.details);
         } catch (NumberFormatException e) {
-            server.failed(path, Codes.INVALID_NUMBER);
+            failed(authorized, path, Codes.INVALID_NUMBER);
             sendError(ex, 400, Codes.INVALID_NUMBER, "invalid number: " + e.getMessage(), null);
         } catch (Exception | LinkageError | StackOverflowError e) {
             // an Error would otherwise close the connection without any response
-            server.failed(path, Codes.INTERNAL_ERROR);
+            failed(authorized, path, Codes.INTERNAL_ERROR);
             sendError(ex, 500, Codes.INTERNAL_ERROR, e.toString(), null);
         } finally {
             ex.close();
         }
+    }
+
+    private void failed(boolean authorized, String path, String code) {
+        if (authorized) {
+            server.failed(path, code);
+        } else {
+            server.rejected(path, code);
+        }
+    }
+
+    private Map<String, Object> startRecording(String name) {
+        Map<String, Object> status = server.recorder.start(name);
+        undeliveredPlan = null;
+        return status;
+    }
+
+    /**
+     * Stopping clears the recorder, so a plan whose answer comes too late or cannot be sent would be gone. It is
+     * kept until an answer went out, and the next stop returns it again.
+     */
+    private Map<String, Object> stopRecording() {
+        Map<String, Object> kept = undeliveredPlan;
+        if (kept != null) {
+            return kept;
+        }
+        Map<String, Object> plan = server.recorder.stop();
+        undeliveredPlan = plan;
+        return plan;
+    }
+
+    private Map<String, Object> discardRecording() {
+        Map<String, Object> kept = undeliveredPlan;
+        if (kept == null) {
+            return server.recorder.discard();
+        }
+        undeliveredPlan = null;
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("status", "discarded");
+        result.put("discardedSteps", kept.get("steps"));
+        result.put("recording", false);
+        return result;
     }
 
     static boolean isPost(HttpExchange ex) {
@@ -348,6 +406,7 @@ final class EndpointRouter {
     static void sendJson(HttpExchange ex, int status, Object body) throws IOException {
         byte[] bytes = Json.write(body instanceof List || body instanceof Map ? body : String.valueOf(body))
                 .getBytes(StandardCharsets.UTF_8);
+        RequestWatchdog.responseStarts();
         ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
         ex.sendResponseHeaders(status, bytes.length);
         try (OutputStream os = ex.getResponseBody()) {

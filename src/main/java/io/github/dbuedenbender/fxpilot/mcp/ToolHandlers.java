@@ -54,14 +54,14 @@ final class ToolHandlers {
         long delay = a.get("delayMs") instanceof Number ? ((Number) a.get("delayMs")).longValue() : 300;
         delay = Math.max(0, Math.min(10_000, delay));
         ToolCatalog.Entry entry = ToolCatalog.entry(tool);
-        boolean mayHaveActed = entry != null && entry.kind != ToolCatalog.Kind.READ && !Boolean.TRUE.equals(a.get("force"));
+        boolean force = Boolean.TRUE.equals(a.get("force"));
         Map<String, Object> result = null;
         for (int i = 0; i < attempts; i++) {
             result = ToolCatalog.callTool(tool, args);
             if (!Boolean.TRUE.equals(result.get("isError"))) {
                 return result;
             }
-            if (mayHaveActed && !nothingHappened(Results.textOf(result))) {
+            if (!force && entry != null && !mayRepeat(entry, args, Results.textOf(result))) {
                 // a click that failed half-way (timeout, pending dialog, app exception) must not fire twice
                 return Results.toolError(Results.textOf(result) + "\nfx_retry stopped after attempt " + (i + 1)
                         + ": " + tool + " changes the UI, so only errors that show the action did not start "
@@ -77,11 +77,23 @@ final class ToolHandlers {
 
     /**
      * Error codes the endpoint reports before it touches the UI: the target was not found, not unique or not
-     * ready. Retrying an action after one of them cannot repeat it.
+     * ready. Retrying an action after one of them cannot repeat it. fx_retry and the retries of a replay share
+     * this list; a new endpoint code with that guarantee only has to be added here.
      */
     static final Set<String> NOTHING_HAPPENED = Set.of("NODE_NOT_FOUND", "NODE_AMBIGUOUS", "STALE_UID",
             "WINDOW_NOT_FOUND", "ITEM_NOT_FOUND", "ROW_NOT_FOUND", "TAB_NOT_FOUND", "MENU_NOT_FOUND",
-            "TREE_ITEM_NOT_FOUND", "NODE_DISABLED", "NODE_HIDDEN", "NODE_OFFSCREEN", "TOOLKIT_NOT_RUNNING");
+            "TREE_ITEM_NOT_FOUND", "NODE_DISABLED", "NODE_HIDDEN", "NODE_OFFSCREEN", "TOOLKIT_NOT_RUNNING",
+            "ACTION_NOT_STARTED", EndpointClient.UNVERIFIED);
+
+    /**
+     * Whether a failed call may run again: it only reads the app or writes FxPilot's own files, or its error
+     * shows that it did not start.
+     */
+    static boolean mayRepeat(ToolCatalog.Entry entry, Map<String, Object> args, String errorText) {
+        return entry.kind == ToolCatalog.Kind.READ || entry.kind == ToolCatalog.Kind.LOCAL
+                || "fx_exec".equals(entry.name) && EXEC_READ_OPS.contains(Results.str(args.get("op")))
+                || nothingHappened(errorText);
+    }
 
     static boolean nothingHappened(String errorText) {
         if (errorText.startsWith("Cannot reach the app")) {
@@ -278,7 +290,7 @@ final class ToolHandlers {
                 // the app is still starting: keep waiting until the timeout
                 last = "app not reachable at " + base + " (" + e.getMessage() + ")";
             } catch (HttpFailure e) {
-                if (!fxThreadBusy(e)) {
+                if (!notReadyYet(e)) {
                     throw e;
                 }
                 last = e.getMessage();
@@ -362,17 +374,18 @@ final class ToolHandlers {
         return ScreenshotTools.screenshotDiff(a, base);
     }
     static Map<String, Object> waitFor(Map<String, Object> a, String base) throws Exception {
+        Assertions.checkArguments("fx_wait_for", a);
         long timeout = timeoutMs(a);
         long started = System.currentTimeMillis();
         long end = started + Math.max(0, timeout);
         List<String> problems = List.of("no attempt yet");
         while (true) {
             try {
-                problems = Assertions.evaluate(a).problems;
+                problems = Assertions.evaluate(a, true).problems;
             } catch (java.io.IOException e) {
                 problems = List.of("app not reachable at " + base + " (" + e.getMessage() + ")");
             } catch (HttpFailure e) {
-                if (!fxThreadBusy(e)) {
+                if (!notReadyYet(e)) {
                     throw e;
                 }
                 problems = List.of(e.getMessage());
@@ -390,11 +403,13 @@ final class ToolHandlers {
 
     /**
      * True when the app is still starting: the JavaFX toolkit is not running yet, or a single endpoint request timed
-     * out because the FX thread was busy (e.g. while the app loads its context on the FX thread). A wait treats that
-     * as "not yet" and polls again until its own timeout.
+     * out because the FX thread was busy (e.g. while the app loads its context on the FX thread). An app that restarts
+     * deletes its token file while the old endpoint still answers, so a failed identity check can be temporary too.
+     * A wait treats all of that as "not yet" and polls again until its own timeout.
      */
-    static boolean fxThreadBusy(HttpFailure e) {
-        return "FX_THREAD_TIMEOUT".equals(e.code) || "TOOLKIT_NOT_RUNNING".equals(e.code);
+    static boolean notReadyYet(HttpFailure e) {
+        return "FX_THREAD_TIMEOUT".equals(e.code) || "TOOLKIT_NOT_RUNNING".equals(e.code)
+                || EndpointClient.UNVERIFIED.equals(e.code);
     }
 
     static Map<String, Object> pick(Map<String, Object> a, String... keys) {

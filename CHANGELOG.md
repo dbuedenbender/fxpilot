@@ -5,6 +5,16 @@
 ### Added
 
 - The Java agent retries a busy port for 10 seconds, so the endpoint comes back when an app restarts itself.
+- `--update-baselines` (`fx_replay updateBaselines=true`) rewrites screenshot baselines during a replay. `--help` prints
+  the options and the exit codes: 0 passed, 1 a step failed or the plan cannot run, 2 wrong command line or malformed
+  plan.
+- `GET /proof` lets a client check that an endpoint knows its token. `fx_health` reports the result as `verified`.
+- `FXPILOT_ALLOW_UNVERIFIED=true` for apps that embed FxPilot 1.3 or older, see *Changed*.
+- `fx_get_node`, `fx_get_tree` and `fx_get_view` report `shownValue`, and the first two also `shownItems`, when a
+  ComboBox, ChoiceBox or ListView shows other texts than `toString()`.
+- JSON-RPC batches for clients that negotiate MCP 2025-03-26.
+- CI runs the full test suite on JDK 17 with JavaFX 17 and on JDK 25 with JavaFX 25, starts the endpoint on JDK 11 with
+  JavaFX 11 and 17, and builds the Gradle example.
 
 ### Changed
 
@@ -18,11 +28,50 @@
   strict and rejects `standard` tools in calls and plans. The Claude Desktop extension and the Claude Code plugin
   no longer prefill `standard`; leave the setting empty for the new default. The remote SSH wrapper keeps its
   explicit `standard` default. The MCP instructions name the tools a `core` session hides.
+- **The MCP server refuses endpoints that cannot prove their identity** (`ENDPOINT_UNVERIFIED`). Another local process
+  could take the port of an app that is not running and receive the token and typed text. Opt-outs: set
+  `FXPILOT_TOKEN=none` for an app started with `token=none`, and `FXPILOT_ALLOW_UNVERIFIED=true` for an app that embeds
+  FxPilot 1.3 or older, or update its jar.
+- **A replay no longer creates or overwrites screenshot baselines.** A missing baseline fails the step, and `update=true`
+  in a plan is ignored. Before, such a step passed without comparing anything. Use `--update-baselines`.
+- `fx_assert` and `fx_wait_for` reject unknown arguments and `propertyValue` without `property`; both used to pass.
+  `visible` means visible in the scene, so a node in a hidden parent is not visible, and `enabled=true` in `fx_wait_for`
+  also requires visibility.
+- `--retry` and `retries` repeat an action only after errors that show it did not start, like `fx_retry`.
+- A plan without steps fails. `--dry-run` rejects unknown and disabled tools. An unknown command-line argument exits
+  with 2; it used to start the MCP server.
+- An action that the FX thread does not start within 10 s (or `fxpilot.actionTimeoutMs`, if longer) is cancelled with the
+  new code `ACTION_NOT_STARTED`. It used to answer `pending` and run later. `pending` now carries `started: true`.
+- Clicking a disabled node still answers `done`, now with a `warning`; `requireEnabled=true` gives `NODE_DISABLED`.
+- `expandedItems` of a tree lists only items whose parents are expanded.
+- Invalid tool arguments are returned as tool results with `isError`, and replies are sent when they are ready, not in
+  request order. Actions still run in order.
+- The MCP instructions recommend only tools that the active profile lists.
+- The Claude Desktop installers keep a timestamped backup per run instead of overwriting one `.bak`.
+- `scripts/pin-release` updates every file that names a version or hash. The build also checks branch coverage and a
+  minimum line coverage per class.
 
 ### Security
 
 - CodeQL code scanning for the Java sources on pushes, pull requests and weekly, and a dependency review that fails
   pull requests adding dependencies with high-severity advisories.
+- `fxpilot.deny` also covers entries of an open menu (clicks, ENTER and SPACE), tab headers and the tab overflow menu,
+  keys that select a denied tab, toggle or accordion pane, `fx_accordion`, popups of denied combo boxes and date pickers,
+  `fx_menu` without a selector on a denied menu bar, denied top-level menus, denied table cell nodes, and typed text that
+  matches an accelerator without modifiers. `docs/security.md` lists what the setting covers and what it does not.
+- `fxpilot.dangerous=false` also rejects pasting, because pasted text makes the clipboard readable, and closing a tab
+  with its close button or a middle click. Paste keys such as CTRL+V are rejected in every control.
+- The token and the input of a request are sent only after the endpoint's proof, on the same connection. Notes of an
+  unverified endpoint are returned as `unverifiedNotes`.
+- Secrets marked with `sensitive=true` are replaced in all steps of an agent recording, including later assertions and
+  waits, which used to store them in clear.
+- Requests rejected before authentication are counted in the audit log, so they cannot displace accepted ones.
+- Requests that are not received completely within 10 s are dropped; eight half-sent requests used to block the endpoint.
+- With `FXPILOT_DANGEROUS=false`, network, device and outside paths are rejected before any file access.
+- The launchers and installers verify the cached jar on every start and download it again when it does not match. The
+  Maven wrapper verifies the Maven distribution.
+- The release workflow publishes only after the whole build passed on the tagged commit, builds the Claude Desktop bundle
+  from locked npm packages in a job without secrets, and never replaces the assets of a published release.
 
 ### Fixed
 
@@ -46,6 +95,38 @@
   window behind it, which a user cannot reach, because that window came first in scene order. Matches in the active
   modal dialog (and the windows it owns) now come before matches in the windows it blocks. An action on a node behind
   the dialog still runs, but answers with `blockedBy` and a `warning`.
+- **User recordings no longer lose clicks around dialogs.** A click is recorded before the button's handler runs. Clicks
+  that open a modal dialog or close their own window were missing or landed after the steps inside the dialog. Input in a
+  dialog opened by an endpoint action is recorded as well.
+- **Reading a tree no longer loads collapsed lazy branches.** A snapshot walked every `TreeItem`, which could block the FX
+  thread on a file system or database tree. A search by text prefers loaded items and stops after 1,000 loaded branches
+  or 3 s. Recording a tree selection does not open collapsed branches either.
+- **`fx_table action=cellSet` and an editable ComboBox store typed values.** They put a String into e.g. an Integer or
+  LocalDate property. The text is now converted; a value that does not fit, or a column whose type cannot be determined,
+  gives `INVALID_VALUE`.
+- **Check and radio menu items change their state.** `fx_click_menu`, `fx_menu` and `fx_context_menu` ran the handler but
+  never toggled the item.
+- `exists=false` no longer passes on `WINDOW_NOT_FOUND` or an unknown endpoint.
+- `fx_select` finds entries of a ComboBox, ChoiceBox or ListView by the text the user sees, after `toString()`, and
+  `index=...` selects that entry even if an earlier one is equal to it.
+- A control without a selection model no longer makes `fx_get_tree` fail; a node that cannot be read carries `infoError`.
+- Requests answered with `FX_THREAD_TIMEOUT` before they started no longer run afterwards.
+- A recorded double click on a button replays as two clicks instead of three, a slight mouse movement during a click is
+  no longer recorded as a drag, and a shortcut that matches only a menu of another window is recorded as `fx_hotkey`.
+- `uid=` selectors are recorded as stable selectors, or reported when the recording stops.
+- Text of an ordinary field is no longer recorded as `${password}` when the action is pending.
+- A user recording can be ended after the application was restarted, and a recorded plan is no longer lost when the
+  answer to the stop request is late.
+- `ping` is answered while an action runs. `fx_batch.calls` describes its items, which some clients require.
+- The JUnit report is written when a plan cannot run. Variable values containing `${...}` are not expanded again.
+- `FxPilotServer.stop()` no longer blocks for 10 seconds after the JavaFX toolkit has exited.
+- `fx_type` works on a field whose text is null, and an integer beyond the range of `long` no longer makes a whole JSON
+  message fail.
+- The Claude Desktop installers no longer corrupt non-ASCII characters in `claude_desktop_config.json` under Windows
+  PowerShell 5.1, and all installers accept a Java that prints a `JDK_JAVA_OPTIONS` note before its version.
+- The Claude Code plugin launcher follows HTTP redirects instead of crashing.
+- `server.json` and the plugin README name the SHA-256 of the 1.3.0 files, and `mvnw.cmd` no longer shows as modified in
+  a fresh clone.
 
 ### Changed
 

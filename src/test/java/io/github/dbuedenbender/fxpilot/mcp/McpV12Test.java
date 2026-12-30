@@ -136,21 +136,6 @@ class McpV12Test {
     }
 
     @Test
-    void sequencerWritesInRequestOrderAndSkipsCancelled() {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        PrintStream out = new PrintStream(bytes, true, StandardCharsets.UTF_8);
-        FxPilotMcpServer.Sequencer sequencer = new FxPilotMcpServer.Sequencer();
-        sequencer.skip(1);
-        Thread late = new Thread(() -> sequencer.complete(2, Map.of("id", 2), out));
-        late.start();
-        sequencer.complete(0, Map.of("id", 0), out);
-        sequencer.complete(1, Map.of("id", 1), out); // cancelled: skipped, nothing written
-        sequencer.skip(0); // already answered
-        assertDoesNotThrow(() -> late.join(5000));
-        assertEquals("{\"id\":0}\n{\"id\":2}\n", bytes.toString(StandardCharsets.UTF_8).replace("\r", ""));
-    }
-
-    @Test
     void onlyReadToolsOutsideARecordingMayOverlap() throws Exception {
         assertTrue(FxPilotMcpServer.readOnlyRequest(call("fx_get_view")));
         assertTrue(FxPilotMcpServer.readOnlyRequest(Map.of("method", "ping")));
@@ -169,7 +154,7 @@ class McpV12Test {
     }
 
     @Test
-    void readOnlyCallsRunInParallelAndRepliesKeepTheirOrder() throws Exception {
+    void readOnlyCallsRunInParallel() throws Exception {
         // nothing listens on port 1: each fx_wait_for polls for its whole timeout
         String wait = "{\"jsonrpc\":\"2.0\",\"id\":%d,\"method\":\"tools/call\",\"params\":{\"name\":\"fx_wait_for\","
                 + "\"arguments\":{\"selector\":\"x\",\"timeoutMs\":%d,\"port\":1}}}\n";
@@ -185,9 +170,11 @@ class McpV12Test {
         assertTrue(ms < 2900, "two 1.5 s waits overlapped, took " + ms + " ms");
         BufferedReader replies = new BufferedReader(new InputStreamReader(
                 new ByteArrayInputStream(bytes.toByteArray()), StandardCharsets.UTF_8));
-        for (long id = 1; id <= 4; id++) {
-            assertEquals(id, ((Map<?, ?>) Json.parse(replies.readLine())).get("id"));
+        java.util.Set<Object> ids = new java.util.TreeSet<>();
+        for (int i = 0; i < 4; i++) {
+            ids.add(((Map<?, ?>) Json.parse(replies.readLine())).get("id"));
         }
+        assertEquals(java.util.Set.of(1L, 2L, 3L, 4L), ids);
         assertNull(replies.readLine());
     }
 
@@ -206,7 +193,8 @@ class McpV12Test {
         assertEquals(true, r.get("isError"));
         assertTrue(Results.textOf(r).contains("unsupported planVersion 9"), Results.textOf(r));
         assertEquals("FAIL", structured(r).get("status"));
-        assertFalse(isError(Recorder.replay(Map.of("file", write("v1.json", "{\"planVersion\":1,\"steps\":[]}")))));
+        assertFalse(isError(Recorder.replay(Map.of("file", write("v1.json",
+                "{\"planVersion\":1,\"steps\":[{\"tool\":\"fx_click\"}]}"), "dryRun", true))));
     }
 
     @Test

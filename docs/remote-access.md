@@ -171,7 +171,8 @@ The endpoint token remains part of authentication; SSH does not replace it.
   `FXPILOT_TOKEN_DIR`. The token file is created readable by the current user only (POSIX permissions or a
   Windows ACL), so group access needs an explicit ACL change; a static token is usually simpler.
 - **No token:** `token=none` turns authentication off; the endpoint then accepts POSTs with only the
-  `X-FxPilot-Client` header and warns about it on stderr. Do not use that mode for remote access.
+  `X-FxPilot-Client` header and warns about it on stderr. From 1.4 the MCP server connects
+  to such an endpoint only with `FXPILOT_TOKEN=none`. Do not use that mode for remote access.
 
 Keep the token out of the SSH command line: process lists, shell history and logs may record it. Put it in the
 remote wrapper, a file with owner-only permissions, or the remote user's service environment. `FXPILOT_TOKEN`
@@ -254,15 +255,19 @@ all diagnostics on stderr, and never use `2>&1`.
 
 `FXPILOT_JAVA` (or `java` on `PATH`) is older than Java 11. Use an absolute path to a Java 11+ executable.
 
-### `401 UNAUTHORIZED`
+### `ENDPOINT_UNVERIFIED` (up to 1.3: `401 UNAUTHORIZED`)
 
-The MCP server cannot read the application's token file. Run both as the same user, set `FXPILOT_TOKEN_DIR`
-to the application's token directory, or configure the same static token on both sides.
+The endpoint cannot prove the token the MCP server knows, usually because the MCP server cannot read the
+application's token file. Run both as the same user, set `FXPILOT_TOKEN_DIR`
+to the application's token directory, or configure the same static token on both sides. For an application that embeds FxPilot 1.3 or older, update it or
+set `FXPILOT_ALLOW_UNVERIFIED=true`.
 
 ### `403 HOST_REJECTED`
 
 The request reached the endpoint with a non-loopback `Host` header. With SSH stdio this should not happen; with
-a reverse proxy, rewrite `Host` to `127.0.0.1:<port>` or keep the endpoint behind an SSH tunnel.
+a reverse proxy, rewrite `Host` to `127.0.0.1:<port>` or keep the endpoint behind an SSH tunnel. The proxy or
+tunnel must listen on the same port as the endpoint: the identity check covers the port, so another one ends with
+`ENDPOINT_UNVERIFIED`.
 
 ### The first connection hangs
 

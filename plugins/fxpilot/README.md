@@ -26,7 +26,7 @@ Or as the Maven dependency `io.github.dbuedenbender:fxpilot:1.3.0`, calling `FxP
 
 On first start the launcher downloads `fxpilot-1.3.0.jar` from Maven Central
 (`https://repo1.maven.org/maven2/io/github/dbuedenbender/fxpilot/1.3.0/`) into the plugin data directory and verifies
-its SHA-256 (`305f62b0bd9017150a7ac778d949eb850120d7920248dcc06f4c2e07f643f296`) before running it. It starts the
+its SHA-256 (`cb74310e53525f340f7c8db1d69b7f671c0be9345ca3b3ecf477d19ad7237590`) before running it. It starts the
 Maven Central jar with Java 11+ (`java` on `PATH`, or the configured executable) and connects only to the loopback
 endpoint in the app. It sends nothing to Maven Central or any other service after the download, has no telemetry, and
 does not read credentials from the environment; the optional static token comes from the plugin settings.

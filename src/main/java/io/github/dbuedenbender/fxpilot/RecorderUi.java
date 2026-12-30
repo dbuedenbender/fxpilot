@@ -38,9 +38,13 @@ final class RecorderUi {
     private RecorderUi() {
     }
 
+    static boolean hasMouseProperty(Node node) {
+        return node.getOnMouseClicked() != null || node.getOnMousePressed() != null
+                || node.getOnMouseReleased() != null || node.getOnMouseDragged() != null;
+    }
+
     static boolean isCustomActionable(Node node) {
-        if (node.getOnMouseClicked() != null || node.getOnMousePressed() != null
-                || node.getOnMouseReleased() != null || node.getOnMouseDragged() != null) {
+        if (hasMouseProperty(node)) {
             return true;
         }
         if (Actions.selectedProperty(node) != null) {
