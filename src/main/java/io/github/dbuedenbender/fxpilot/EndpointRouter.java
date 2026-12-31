@@ -98,7 +98,7 @@ final class EndpointRouter {
                     }));
                     break;
                 case "/node":
-                    sendJson(ex, 200, FxThread.query(() -> NodeInfo.info(Selectors.find(p.get("selector"), p.get("within"), p.get("nth")))));
+                    sendJson(ex, 200, FxThread.query(() -> Selectors.node(p.get("selector"), p.get("within"), p.get("nth"))));
                     break;
                 case "/matches":
                     int limit = Params.clamped(p, "limit", 20, 1, 200);

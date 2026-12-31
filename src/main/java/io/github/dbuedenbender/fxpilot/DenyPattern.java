@@ -18,6 +18,7 @@ package io.github.dbuedenbender.fxpilot;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
 import javafx.scene.control.CheckMenuItem;
+import javafx.scene.control.Label;
 import javafx.scene.control.Labeled;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
@@ -159,8 +160,9 @@ final class DenyPattern {
         }
         List<Node> targets = new ArrayList<>();
         for (Node root : roots) {
-            SelectorSearch.collectLabelled(root, label ->
-                    matchesText(label.getText()) || matchesText(ShownText.of(label)), targets);
+            // linked and inferred fields: a lock covers every field the label can mean, also with strict selectors
+            SelectorSearch.collectLabelled(root, this::isCaptionOf, targets);
+            LabelFields.collect(root, this::isCaptionOf, targets);
         }
         Set<Node> labelled = Collections.newSetFromMap(new IdentityHashMap<>());
         labelled.addAll(targets);
@@ -195,6 +197,10 @@ final class DenyPattern {
             case ACCESSIBLE: return matchesRole(AccessibleRole.TAB_ITEM);
             default: return false;
         }
+    }
+
+    private boolean isCaptionOf(Label label) {
+        return LabelFields.captions(label).anyMatch(this::matchesText);
     }
 
     private boolean matchesText(String actual) {

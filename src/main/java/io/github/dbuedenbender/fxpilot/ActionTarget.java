@@ -31,13 +31,15 @@ final class ActionTarget {
     final Node node;
     private final int matches;
     private final boolean ambiguous;
+    private final boolean labelInferred;
     /** Name of the selector parameter: {@code selector}, or {@code target} for a second node. */
     private final String parameter;
 
-    private ActionTarget(Node node, int matches, boolean ambiguous, String parameter) {
+    private ActionTarget(Node node, int matches, boolean ambiguous, boolean labelInferred, String parameter) {
         this.node = node;
         this.matches = matches;
         this.ambiguous = ambiguous;
+        this.labelInferred = labelInferred;
         this.parameter = parameter;
     }
 
@@ -83,22 +85,31 @@ final class ActionTarget {
                     + all.size() + " nodes: " + Selectors.describe(all, 5)
                     + ". Use a more specific selector, " + nthName + "=<index>, or call fx_find to list them.", details);
         }
-        return new ActionTarget(node, all.size(), ambiguous, parameter);
+        return new ActionTarget(node, all.size(), ambiguous, Selectors.labelInferred(selector, within), parameter);
     }
 
     private static String nthName(String parameter) {
         return "target".equals(parameter) ? "targetNth" : "nth";
     }
 
-    /** Adds the number of matches ({@code matches} or {@code targetMatches}) and a warning when the first of several was used. */
+    /**
+     * Adds what the caller should know about the choice of the node: the number of matches when the first of several was
+     * used, and whether the node was only inferred from its place next to a label. The keys of a second node start with
+     * {@code target}.
+     */
     void report(Map<String, Object> result) {
-        if (!ambiguous) {
-            return;
-        }
         boolean second = "target".equals(parameter);
-        result.put(second ? "targetMatches" : "matches", matches);
-        warn(result, (second ? "Selector 'target'" : "Selector") + " matched " + matches + " nodes, used the first one. "
-                + "Add #id, a CSS class, text= or " + nthName(parameter) + "=<index> to be specific, or call fx_find.");
+        String subject = second ? "Selector 'target'" : "Selector";
+        if (ambiguous) {
+            result.put(second ? "targetMatches" : "matches", matches);
+            warn(result, subject + " matched " + matches + " nodes, used the first one. "
+                    + "Add #id, a CSS class, text= or " + nthName(parameter) + "=<index> to be specific, or call fx_find.");
+        }
+        if (labelInferred) {
+            result.put(second ? "targetLabelInferred" : "labelInferred", true);
+            warn(result, subject + " names no label that is linked to a field with setLabelFor(), so the field next to the "
+                    + "label was used. Check that it is the right one.");
+        }
     }
 
     /** Appends to the {@code warning} of an answer. */

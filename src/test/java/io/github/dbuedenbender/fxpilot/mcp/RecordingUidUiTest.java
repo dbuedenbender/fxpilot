@@ -95,6 +95,38 @@ class RecordingUidUiTest {
         assertTrue(ok("fx_replay", "file", file.toString(), "delayMs", 0).contains("status=PASS"));
     }
 
+    /** The form of the next version may put another field next to the label, so the guess must not end up in a plan. */
+    @Test
+    void anInferredLabelIsRecordedAsAStableSelector() throws Exception {
+        TestUi.onFx(() -> {
+            javafx.scene.control.TextField street = new javafx.scene.control.TextField();
+            street.setId("street");
+            javafx.stage.Stage extra = new javafx.stage.Stage();
+            extra.setScene(new javafx.scene.Scene(new javafx.scene.layout.VBox(
+                    new javafx.scene.layout.HBox(new javafx.scene.control.Label("Street:"), street),
+                    new javafx.scene.layout.HBox(new javafx.scene.control.Label("City:"),
+                            new javafx.scene.control.TextField())), 300, 100));
+            extra.show();
+        });
+        ok("fx_record_start");
+        ok("fx_wait_for", "selector", "label=Street");
+        ok("fx_set_text", "selector", "label=Street", "nth", 0, "text", "Main St");
+        ok("fx_set_text", "selector", "label=City", "text", "Bern");
+        ok("fx_set_text", "selector", "label=Name", "text", "Ada");
+        Map<?, ?> plan = (Map<?, ?>) Json.parse(ok("fx_record_stop"));
+        List<?> steps = (List<?>) plan.get("steps");
+        assertEquals("id=street", selectorOf(steps.get(0)));
+        assertEquals(Map.of("selector", "id=street", "text", "Main St"), ((Map<?, ?>) steps.get(1)).get("args"));
+        assertTrue(selectorOf(steps.get(2)).startsWith("ref="), String.valueOf(steps));
+        assertTrue(String.valueOf(plan.get("warnings")).contains("setLabelFor"), String.valueOf(plan));
+        // linked with setLabelFor()
+        assertEquals("label=Name", selectorOf(steps.get(3)));
+    }
+
+    private static String selectorOf(Object step) {
+        return String.valueOf(((Map<?, ?>) ((Map<?, ?>) step).get("args")).get("selector"));
+    }
+
     @Test
     void aPendingAnswerSaysWhetherItsTargetIsAPasswordField() throws Exception {
         Map<?, ?> pending = (Map<?, ?>) Json.parse(ok("fx_click", "selector", "openAlert"));

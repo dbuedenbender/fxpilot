@@ -448,7 +448,7 @@ final class RecordingSession {
                 + "=ENVIRONMENT_VARIABLE or --var-file " + names.get(0) + "=path).";
     }
 
-    /** Looks up stable selectors for the uid= selectors of a call that is about to run and may be recorded. */
+    /** Looks up stable selectors for the uid= and label= selectors of a call that is about to run and may be recorded. */
     void beforeCall(Map<String, Object> args, String base) throws InterruptedException {
         Map<String, String> target;
         synchronized (this) {
@@ -465,6 +465,33 @@ final class RecordingSession {
                 found.put(uid, stable);
             }
         }
+        for (Map<String, Object> label : StableSelectors.labels(args)) {
+            found.put(StableSelectors.key(label), StableSelectors.resolveLabel(label, base));
+        }
+        synchronized (this) {
+            target.putAll(found);
+        }
+    }
+
+    /** Repeats the lookup of label= selectors whose field appeared only during the call, as after fx_wait_for. */
+    void afterCall(Map<String, Object> args, String base) throws InterruptedException {
+        List<Map<String, Object>> open = new ArrayList<>();
+        Map<String, String> target;
+        synchronized (this) {
+            if (mode != Mode.AGENT || paused) {
+                return;
+            }
+            target = stableSelectors;
+            for (Map<String, Object> label : StableSelectors.labels(args)) {
+                if (target.get(StableSelectors.key(label)) == null) {
+                    open.add(label);
+                }
+            }
+        }
+        Map<String, String> found = new LinkedHashMap<>();
+        for (Map<String, Object> label : open) {
+            found.put(StableSelectors.key(label), StableSelectors.resolveLabel(label, base));
+        }
         synchronized (this) {
             target.putAll(found);
         }
@@ -480,6 +507,17 @@ final class RecordingSession {
             } else if (stable.startsWith("ref=")) {
                 warn(tool, stable, uid + " was replaced by a positional ref=, which breaks when the layout changes; "
                         + "give the node an fx:id");
+            }
+        }
+        for (Map<String, Object> label : StableSelectors.labels(args)) {
+            Object selector = label.get("selector");
+            String stable = stableSelectors.get(StableSelectors.key(label));
+            if (stable != null && stable.isEmpty()) {
+                warn(tool, String.valueOf(selector), "the field of " + selector + " was inferred from its place next to the label, and no "
+                        + "stable selector was found; use setLabelFor() or give the field an fx:id");
+            } else if (stable != null && stable.startsWith("ref=")) {
+                warn(tool, stable, selector + " was replaced by a positional ref=, because its field was only inferred "
+                        + "from its place next to the label; use setLabelFor() or give the field an fx:id");
             }
         }
         Map<String, Object> step = new LinkedHashMap<>();

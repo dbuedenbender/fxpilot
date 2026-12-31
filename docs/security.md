@@ -31,11 +31,12 @@
 | `text=Delete all`, `text*=Delete` | buttons, labels and other captions with this text, or with this part in it | text | title |
 | `tooltip=Wipes data`, `tooltip*=Wipes` | controls with this tooltip | no | tooltip |
 | `accessible=Wipe`, `accessible*=Wipe` | nodes with this accessible text (the accessible help when there is no text) or accessible role, such as `BUTTON` | role: `MENU_ITEM`, `MENU` ... | role: `TAB_ITEM` |
-| `label=Street`, `label*=Str` | the control a `Label` with this text names with `setLabelFor()` | no | no |
+| `label=Street`, `label*=Str` | the control a `Label` with this text names with `setLabelFor()`, and the field [inferred for an unlinked label](tools.md#fields-found-by-their-label) | no | no |
 | `role=button` | controls with this role: button, textbox, checkbox, combobox, list, table, tree, tab, menu, slider, spinner, datepicker, label or image | no; `role=menu` locks menu bars with all their items | no; `role=tab` locks TabPanes with all their tabs |
 
 - A plain name with a lower-case first letter is an fx:id, or the type with exactly that name. With an upper-case first letter it is a type. For an fx:id such as `DeleteAll` write `#DeleteAll`.
-- `text=` and `label=` compare both the text property and the caption on the screen. When mnemonic parsing is on, `text=Delete all` and `text=_Delete all` both lock a button with the text `_Delete all`, and a doubled underscore stands for a real one. Blanks around the text do not count. Tab titles match with and without the mnemonic.
+- `text=` and `label=` compare both the text property and the caption on the screen. When mnemonic parsing is on, `text=Delete all` and `text=_Delete all` both lock a button with the text `_Delete all`, and a doubled underscore stands for a real one. Blanks around the text do not count. Tab titles match with and without the mnemonic. For `label=` a colon at the end of the caption does not count either, so `label=Street` covers `Street:`.
+- `label=` locks every field the label can mean: linked fields and inferred ones, in all windows and also with strict selectors. Where the layout leaves the field in doubt, nothing is locked, so prefer the fx:id of the field.
 - What somebody typed into a field never matches `text=`.
 - A type also locks its subclasses: `TextField` includes `PasswordField`, `MenuItem` includes `Menu`, and `Pane` locks nearly every layout with its content.
 - `role=label` matches everything with a caption, buttons included, as the selector does.

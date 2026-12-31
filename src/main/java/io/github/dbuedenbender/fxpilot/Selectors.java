@@ -126,6 +126,9 @@ final class Selectors {
         m.put("count", all.size());
         m.put("truncated", all.size() > nodes.size());
         m.put("matches", nodes);
+        if (!all.isEmpty() && labelInferred(selector, within)) {
+            m.put("labelInferred", true);
+        }
         return m;
     }
 
@@ -137,14 +140,7 @@ final class Selectors {
      * limits the search to the subtree of its own first match.
      */
     static List<Node> findAll(String selector, String within) {
-        List<Node> roots = new ArrayList<>();
-        if (within != null && !within.isBlank()) {
-            roots.add(find(within));
-        } else {
-            for (Window w : windows()) {
-                roots.add(w.getScene().getRoot());
-            }
-        }
+        List<Node> roots = roots(within);
         String sel = normalize(selector);
         if (sel.startsWith("uid=")) {
             return SelectorSearch.byUid(sel.substring(4), roots);
@@ -164,11 +160,18 @@ final class Selectors {
         boolean byAccessible = sel.startsWith("accessible=") || sel.startsWith("accessible*=");
         boolean accessibleContains = sel.startsWith("accessible*=");
         boolean byLabel = sel.startsWith("label=") || sel.startsWith("label*=");
-        boolean labelContains = sel.startsWith("label*=");
         boolean byRef = sel.startsWith("ref=") || sel.startsWith("path=");
         boolean contains = sel.startsWith("text*=");
         boolean byText = contains || sel.startsWith("text=");
         int valueStart = sel.indexOf('=') + 1;
+        if (byLabel) {
+            boolean part = sel.startsWith("label*=");
+            List<Node> fields = SelectorSearch.linkedByLabel(roots, sel.substring(valueStart), part);
+            if (fields.isEmpty() && !FxThread.strictSelectors()) {
+                fields = SelectorSearch.inferredByLabel(roots, sel.substring(valueStart), part);
+            }
+            return reachableFirst(SelectorSearch.preferVisible(new ArrayList<>(new LinkedHashSet<>(fields))));
+        }
         List<Node> result = new ArrayList<>();
         Set<Node> seen = Collections.newSetFromMap(new IdentityHashMap<Node, Boolean>());
         for (Node root : roots) {
@@ -179,8 +182,6 @@ final class Selectors {
                 SelectorSearch.collectById(root, exactId, found);
             } else if (byAccessible) {
                 SelectorSearch.collectByAccessible(root, sel.substring(valueStart), accessibleContains, found);
-            } else if (byLabel) {
-                SelectorSearch.collectByLabel(root, sel.substring(valueStart), labelContains, found);
             } else if (byRef) {
                 Node hit = SelectorPaths.findByPath(root, sel.substring(valueStart));
                 if (hit != null) {
@@ -221,7 +222,41 @@ final class Selectors {
                 SelectorSearch.collectByText(root, sel.substring(valueStart), contains, true, result);
             }
         }
-        return reachableFirst(byText || byAccessible || byLabel ? SelectorSearch.preferVisible(result) : result);
+        return reachableFirst(byText || byAccessible ? SelectorSearch.preferVisible(result) : result);
+    }
+
+    private static List<Node> roots(String within) {
+        List<Node> roots = new ArrayList<>();
+        if (within != null && !within.isBlank()) {
+            roots.add(find(within));
+        } else {
+            for (Window w : windows()) {
+                roots.add(w.getScene().getRoot());
+            }
+        }
+        return roots;
+    }
+
+    /**
+     * Whether a {@code label=} selector that has a match found it only by its place next to the label, because no
+     * label with that text is linked with {@link Label#setLabelFor(Node)}.
+     */
+    static boolean labelInferred(String selector, String within) {
+        String sel = normalize(selector);
+        if (!sel.startsWith("label=") && !sel.startsWith("label*=")) {
+            return false;
+        }
+        return SelectorSearch.linkedByLabel(roots(within), sel.substring(sel.indexOf('=') + 1),
+                sel.startsWith("label*=")).isEmpty();
+    }
+
+    /** The first match as {@link NodeInfo#info} describes it, marked when its label was only inferred. */
+    static Map<String, Object> node(String selector, String within, String nth) {
+        Map<String, Object> m = new LinkedHashMap<>(NodeInfo.info(find(selector, within, nth)));
+        if (labelInferred(selector, within)) {
+            m.put("labelInferred", true);
+        }
+        return m;
     }
 
     /**

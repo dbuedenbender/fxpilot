@@ -233,9 +233,40 @@ final class SelectorSearch {
         return text == null || text.isEmpty() ? node.getAccessibleHelp() : text;
     }
 
-    static void collectByLabel(Node node, String needle, boolean contains, List<Node> out) {
-        collectLabelled(node, label -> label.getText() != null
-                && (contains ? label.getText().contains(needle) : label.getText().equals(needle)), out);
+    /**
+     * The nodes a {@code label=} selector names through {@link Label#getLabelFor()}: by the exact text, else by the
+     * caption without mnemonic and colon.
+     */
+    static List<Node> linkedByLabel(List<Node> roots, String needle, boolean contains) {
+        List<Node> out = new ArrayList<>();
+        for (Node root : roots) {
+            collectLabelled(root, label -> label.getText() != null && matches(label.getText(), needle, contains), out);
+        }
+        if (out.isEmpty()) {
+            for (Node root : roots) {
+                collectLabelled(root, captioned(needle, contains), out);
+            }
+        }
+        return out;
+    }
+
+    /** The fields that stand next to a matching label without a link; see {@link LabelFields}. */
+    static List<Node> inferredByLabel(List<Node> roots, String needle, boolean contains) {
+        List<Node> out = new ArrayList<>();
+        if (!needle.isBlank()) {
+            for (Node root : roots) {
+                LabelFields.collect(root, captioned(needle, contains), out);
+            }
+        }
+        return out;
+    }
+
+    private static Predicate<Label> captioned(String needle, boolean contains) {
+        return label -> LabelFields.captions(label).anyMatch(caption -> matches(caption, needle, contains));
+    }
+
+    private static boolean matches(String actual, String needle, boolean contains) {
+        return contains ? actual.contains(needle) : actual.equals(needle);
     }
 
     /** The nodes that the matching labels name through {@link Label#getLabelFor()}. */
