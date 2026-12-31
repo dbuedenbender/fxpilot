@@ -63,7 +63,7 @@ The extended tools are experimental in 1.x: their names and arguments may still 
 | `fx_clipboard` | Read or write the system clipboard (reading counts as dangerous, it may hold other apps' data) |
 | `fx_wheel` | Real `ScrollEvent` (also for custom scroll handlers) |
 | `fx_scroll_to` | Scroll to a row/node, set ScrollPane vvalue/hvalue or ScrollBar value |
-| `fx_drag` | Synthetic node-to-node drag and drop |
+| `fx_drag` | Synthetic node-to-node drag and drop, also between two windows |
 | `fx_focus` | Move keyboard focus |
 | `fx_popup` / `fx_step` | Open/close popups; increment/decrement Slider, Spinner, DatePicker, ScrollBar |
 | `fx_text` | Clear, append, select range, caret, replace, copy/paste/cut (paste needs dangerous operations) |

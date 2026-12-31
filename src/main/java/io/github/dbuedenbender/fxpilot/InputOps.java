@@ -244,12 +244,11 @@ final class InputOps {
     }
 
     private static void clickNode(Node node, MouseButton button, int clicks, Modifiers mods) {
-        Bounds b = node.localToScene(node.getBoundsInLocal());
-        Point2D screen = node.localToScreen(b.getWidth() / 2, b.getHeight() / 2);
-        double x = b.getMinX() + b.getWidth() / 2;
-        double y = b.getMinY() + b.getHeight() / 2;
-        double sx = screen != null ? screen.getX() : x;
-        double sy = screen != null ? screen.getY() : y;
+        NodeCenter center = NodeCenter.of(node);
+        double x = center.scene.getX();
+        double y = center.scene.getY();
+        double sx = center.screen.getX();
+        double sy = center.screen.getY();
         node.requestFocus();
         for (int i = 1; i <= clicks; i++) {
             Event.fireEvent(node, mouseEvent(MouseEvent.MOUSE_PRESSED, x, y, sx, sy, button, i, mods, true));
@@ -284,12 +283,11 @@ final class InputOps {
     }
 
     private static void fireScroll(Node node, double dx, double dy, Modifiers mods) {
-        Bounds b = node.localToScene(node.getBoundsInLocal());
-        Point2D screen = node.localToScreen(b.getWidth() / 2, b.getHeight() / 2);
-        double x = b.getMinX() + b.getWidth() / 2;
-        double y = b.getMinY() + b.getHeight() / 2;
-        double sx = screen != null ? screen.getX() : x;
-        double sy = screen != null ? screen.getY() : y;
+        NodeCenter center = NodeCenter.of(node);
+        double x = center.scene.getX();
+        double y = center.scene.getY();
+        double sx = center.screen.getX();
+        double sy = center.screen.getY();
         ScrollEvent event = new ScrollEvent(ScrollEvent.SCROLL, x, y, sx, sy,
                 mods.shift, mods.control, mods.alt, mods.meta, true, false,
                 dx, dy, dx, dy,
@@ -394,27 +392,29 @@ final class InputOps {
         });
     }
 
+    /**
+     * Press and moves go to the source, the last move and the release to the target. The path is a line on the
+     * screen; the two nodes can be in different windows, so each event carries the scene position of its receiver.
+     */
     private static void fireDrag(Node source, Node target, Modifiers mods, int steps) {
-        Bounds sb = source.localToScene(source.getBoundsInLocal());
-        Bounds tb = target.localToScene(target.getBoundsInLocal());
-        double sx = sb.getMinX() + sb.getWidth() / 2;
-        double sy = sb.getMinY() + sb.getHeight() / 2;
-        double tx = tb.getMinX() + tb.getWidth() / 2;
-        double ty = tb.getMinY() + tb.getHeight() / 2;
-        Event.fireEvent(source, mouseEvent(MouseEvent.MOUSE_PRESSED, sx, sy, sx, sy,
-                MouseButton.PRIMARY, 1, mods, true));
-        Event.fireEvent(source, mouseEvent(MouseEvent.DRAG_DETECTED, sx, sy, sx, sy,
-                MouseButton.PRIMARY, 1, mods, true));
+        NodeCenter from = NodeCenter.of(source);
+        NodeCenter to = NodeCenter.of(target);
+        Point2D path = to.screen.subtract(from.screen);
+        fireDragEvent(source, MouseEvent.MOUSE_PRESSED, from.scene, from.screen, mods, true);
+        fireDragEvent(source, MouseEvent.DRAG_DETECTED, from.scene, from.screen, mods, true);
         int count = Math.max(2, steps);
-        for (int i = 1; i <= count; i++) {
-            Node current = i == count ? target : source;
-            double x = sx + (tx - sx) * i / count;
-            double y = sy + (ty - sy) * i / count;
-            Event.fireEvent(current, mouseEvent(MouseEvent.MOUSE_DRAGGED, x, y, x, y,
-                    MouseButton.PRIMARY, 1, mods, true));
+        for (int i = 1; i < count; i++) {
+            Point2D moved = path.multiply((double) i / count);
+            fireDragEvent(source, MouseEvent.MOUSE_DRAGGED, from.scene.add(moved), from.screen.add(moved), mods, true);
         }
-        Event.fireEvent(target, mouseEvent(MouseEvent.MOUSE_RELEASED, tx, ty, tx, ty,
-                MouseButton.PRIMARY, 1, mods, false));
+        fireDragEvent(target, MouseEvent.MOUSE_DRAGGED, to.scene, to.screen, mods, true);
+        fireDragEvent(target, MouseEvent.MOUSE_RELEASED, to.scene, to.screen, mods, false);
+    }
+
+    private static void fireDragEvent(Node node, EventType<MouseEvent> type, Point2D scene, Point2D screen,
+            Modifiers mods, boolean down) {
+        Event.fireEvent(node, mouseEvent(type, scene.getX(), scene.getY(), screen.getX(), screen.getY(),
+                MouseButton.PRIMARY, 1, mods, down));
     }
 
     static void popup(Node node, Map<String, String> p) {

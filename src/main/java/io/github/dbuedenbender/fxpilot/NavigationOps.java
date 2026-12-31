@@ -16,8 +16,6 @@
 package io.github.dbuedenbender.fxpilot;
 
 import javafx.event.Event;
-import javafx.geometry.Bounds;
-import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.control.Accordion;
 import javafx.scene.control.ContextMenu;
@@ -236,12 +234,11 @@ final class NavigationOps {
             ActionTarget target = ActionTarget.of(p);
             Node node = target.node;
             DenyList.checkDenied(p.get("selector"), node);
-            Bounds b = node.localToScene(node.getBoundsInLocal());
-            Point2D screen = node.localToScreen(b.getWidth() / 2, b.getHeight() / 2);
-            double x = b.getMinX() + b.getWidth() / 2;
-            double y = b.getMinY() + b.getHeight() / 2;
-            double sx = screen != null ? screen.getX() : x;
-            double sy = screen != null ? screen.getY() : y;
+            NodeCenter center = NodeCenter.of(node);
+            double x = center.scene.getX();
+            double y = center.scene.getY();
+            double sx = center.screen.getX();
+            double sy = center.screen.getY();
             Event.fireEvent(node, new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED,
                     x, y, sx, sy, false, null));
             Map<String, Object> result = Params.map("status", "done",
