@@ -8,7 +8,7 @@ Requirements:
 
 - JDK 21 to run the tests (the library itself targets JDK 11)
 - JDK 17 is enough to build/package the library
-- Maven 3.8 or newer, or the wrapper in this repository (`mvnw.cmd` on Windows, `./mvnw` elsewhere), which pins Maven 3.10.2
+- Maven 3.8 or newer, or the wrapper in this repository (`mvnw.cmd` on Windows, `./mvnw` elsewhere), which pins the Maven version that CI uses
 - JavaFX 11 or newer for running examples
 
 The UI tests run headless with Monocle on JavaFX 21. Monocle 21 is compiled for Java 21, so `mvnw.cmd verify` on JDK 17 fails with `UnsupportedClassVersionError`. Point `JAVA_HOME` at a JDK 21, or use `mvnw.cmd -DskipTests clean package` on JDK 17. CI does both: `package` on JDK 17 and `verify` on JDK 21. A separate Windows job runs the same `clean verify` on `windows-latest`.
@@ -21,7 +21,7 @@ sudo apt-get install -y libpangoft2-1.0-0
 
 Without it the tests fail with a JavaFX `NoClassDefFoundError` in its font code (for example `GlyphLayout`), which does not mention the missing native library. The CI image already has it.
 
-The compiler runs with `-Werror` and an explicit list of `-Xlint` categories (`pom.xml`); warnings fail the build. `mvnw.cmd verify` fails when the line coverage drops below 78 % per package (85 % for the `internal` package).
+The compiler runs with `-Werror` and an explicit list of `-Xlint` categories (`pom.xml`); warnings fail the build. `verify` also enforces limits for line and branch coverage per package and per class; [docs/development.md](docs/development.md#build-and-test) names them.
 
 `project.build.outputTimestamp` in `pom.xml` fixes the archive entry timestamps, so two builds of the same commit with the same JDK produce the same `target/fxpilot.jar`. Compare only builds made with the same JDK; different JDKs write different bytecode and manifest values.
 

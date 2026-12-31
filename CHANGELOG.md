@@ -13,6 +13,23 @@
 - `fx_get_node`, `fx_get_tree` and `fx_get_view` report `shownValue`, and the first two also `shownItems`, when a
   ComboBox, ChoiceBox or ListView shows other texts than `toString()`.
 - JSON-RPC batches for clients that negotiate MCP 2025-03-26.
+- The Java agent accepts `readonly`, `dangerous` and `strictSelectors`, e.g.
+  `-javaagent:fxpilot.jar=port=8765,readonly=true,dangerous=false`. The endpoint prints the switches in effect at startup,
+  and `/health` reports `strictSelectors` and the number of deny patterns (`denyPatterns`).
+- `fxpilot.deny` supports a bare fx:id, `id=`, `text*=`, `tooltip=`, `accessible=`, `label=` (each also with `*=`) and
+  `role=`. `docs/security.md` lists every form.
+- A `pending` answer has an `actionId`. The read operation `actionStatus` reports whether that action is running, done or
+  failed, also while the FX thread is busy, and `fx_health` lists the last failures as `failedActions`.
+- `label=Street` also finds a field whose `Label` is not linked with `setLabelFor()`, when the layout leaves no doubt: the next
+  cell of a `GridPane` row, or the nearest field after or below the label. Results carry `labelInferred: true`, and actions
+  add a warning. Linked labels win, strict selectors infer nothing, and a recording stores a stable selector instead. A
+  colon at the end of the caption and mnemonic markup no longer matter.
+- `--replay` accepts `--var-env name=ENVIRONMENT_VARIABLE` and `--var-file name=path`, so a password is not visible in the
+  process list or the shell history. A missing or empty source exits with 2.
+- `scripts/install-claude-code.sh` and `scripts/install-claude-desktop.sh` set up FxPilot on Linux and macOS with the
+  options of the Windows installers. They register `fxpilot-mcp.sh`, so every start verifies the jar. The Claude Desktop
+  installer backs up `claude_desktop_config.json`, keeps other servers and stops if the file is not valid JSON.
+- `fxpilot-mcp.sh --print-jar` downloads and verifies the jar and prints its path without starting the server.
 - CI runs the full test suite on JDK 17 with JavaFX 17 and on JDK 25 with JavaFX 25, starts the endpoint on JDK 11 with
   JavaFX 11 and 17, and builds the Gradle example.
 
@@ -32,6 +49,25 @@
   could take the port of an app that is not running and receive the token and typed text. Opt-outs: set
   `FXPILOT_TOKEN=none` for an app started with `token=none`, and `FXPILOT_ALLOW_UNVERIFIED=true` for an app that embeds
   FxPilot 1.3 or older, or update its jar.
+- **Safety settings are strict, and an invalid one prevents the start.** `readonly`, `dangerous`, `strictSelectors`,
+  `FXPILOT_DANGEROUS`, `FXPILOT_EXEC` and `FXPILOT_ALLOW_UNVERIFIED` accept only `true` and `false`; an unknown agent argument
+  or an unsupported `fxpilot.deny` pattern is an error as well. The endpoint then does not start (the application runs
+  on), and the MCP server and `--replay` exit with 2. To keep the old behaviour, write `false` instead of values such as
+  `yes` or `1` that were read as `false`, and remove the arguments and patterns that had no effect.
+- **The stricter value of a safety switch wins** when it is set in several places: `-Dfxpilot.readonly=false` no longer
+  overrides `FXPILOT_READONLY=true`.
+- **`fxpilot.deny` locks more than before.** A type name also locks subclasses, including anonymous ones, so `Button`
+  covers `class DangerButton extends Button` and `Pane` nearly every layout with its content. `text=` also matches the
+  caption without its mnemonic underscore.
+- With `strictSelectors=true`, keys, drags, menus, context menus, `fx_set_expanded`, the target of `fx_scroll_to`, WebView
+  scripts and image export also reject an ambiguous selector. Without it they answer with `matches` and a warning.
+  `fx_press_key` and `fx_context_menu` honor `requireVisible` and `requireEnabled`, which they used to ignore.
+- `settleMs` ends as soon as a new modal dialog is open. Without one the full time still passes.
+- The JUnit report has a `time` per testcase and suite and lists the steps after a failure as skipped; `tests` counts all
+  steps of the plan.
+- The tool definitions are shorter: `tools/list` has 22 % fewer characters for `standard` and 24 % fewer for `core`. Read
+  tools no longer offer `settleMs`, `requireVisible` and `requireEnabled`, which they always ignored; calls that pass them
+  still work.
 - **A replay no longer creates or overwrites screenshot baselines.** A missing baseline fails the step, and `update=true`
   in a plan is ignored. Before, such a step passed without comparing anything. Use `--update-baselines`.
 - `fx_assert` and `fx_wait_for` reject unknown arguments and `propertyValue` without `property`; both used to pass.
@@ -53,6 +89,15 @@
 
 ### Security
 
+- **`fxpilot.deny` patterns no longer fail silently.** Only `#id`, `.styleClass`, `text=` with the exact text property and
+  the exact type name locked anything; `deleteAll`, `id=deleteAll` or `text*=Delete` were accepted and locked nothing. All
+  documented forms now work, and an unsupported or incomplete pattern keeps the endpoint from starting.
+- **Safety switches no longer fall open silently.** `readonly=true` in the agent arguments was ignored, `FXPILOT_READONLY=yes`
+  meant `false`, and `FXPILOT_DANGEROUS=no` left the dangerous tools on.
+- A rejected `fx_set_text` or `fx_type` leaves the field unchanged. The denied commit key or accelerator was detected only
+  after the text had been written or cleared.
+- Replay output, the `fx_replay` result and the JUnit report show `${name}` in place of secret values, also JSON, XML or
+  URL encoded. A rejected replay command line no longer repeats arguments that may be part of a password.
 - CodeQL code scanning for the Java sources on pushes, pull requests and weekly, and a dependency review that fails
   pull requests adding dependencies with high-severity advisories.
 - `fxpilot.deny` also covers entries of an open menu (clicks, ENTER and SPACE), tab headers and the tab overflow menu,
@@ -118,6 +163,15 @@
 - A user recording can be ended after the application was restarted, and a recorded plan is no longer lost when the
   answer to the stop request is late.
 - `ping` is answered while an action runs. `fx_batch.calls` describes its items, which some clients require.
+- `text=` and `text*=` find a caption with a mnemonic by its shown text: `text=Delete all` matches a button with the text
+  `_Delete all`. An exact match of the text property still wins, so existing plans find the same node. Menu paths, context
+  menu items and accordion panes work the same way.
+- `fx_drag` sends real screen coordinates, also between two windows, and clicks, hover, wheel and context-menu requests hit
+  the center of scaled, rotated and offset nodes. Handlers that use `getScreenX/Y` got wrong positions.
+- A malformed `buttonIndex` of `fx_table action=lookup` no longer leaves the cell editor open.
+- The JUnit report is well-formed XML when a message contains control characters or lone surrogates; they appear as
+  `\u0001`, and line breaks in messages are kept.
+- `examples/gradle-app/gradlew.bat` no longer shows as modified in a fresh clone.
 - The JUnit report is written when a plan cannot run. Variable values containing `${...}` are not expanded again.
 - `FxPilotServer.stop()` no longer blocks for 10 seconds after the JavaFX toolkit has exited.
 - `fx_type` works on a field whose text is null, and an integer beyond the range of `long` no longer makes a whole JSON
