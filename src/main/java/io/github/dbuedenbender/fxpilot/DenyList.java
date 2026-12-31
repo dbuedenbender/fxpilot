@@ -22,7 +22,6 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Control;
-import javafx.scene.control.Labeled;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuButton;
@@ -44,6 +43,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Selector patterns from {@code fxpilot.deny}. A node (or one of its ancestors) matching any
@@ -56,30 +56,42 @@ import java.util.Map;
  */
 final class DenyList {
 
-    private static volatile List<String> denyPatterns = List.of();
+    private static volatile List<DenyPattern> denyPatterns = List.of();
 
     private DenyList() {
     }
 
+    /** Replaces all patterns, or none of them: an unsupported pattern throws an IllegalArgumentException. */
     static void setDenyPatterns(List<String> patterns) {
-        denyPatterns = patterns == null ? List.of() : List.copyOf(patterns);
+        List<DenyPattern> parsed = new ArrayList<>();
+        for (String pattern : patterns == null ? List.<String>of() : patterns) {
+            parsed.add(DenyPattern.parse(pattern));
+        }
+        denyPatterns = List.copyOf(parsed);
     }
 
     static boolean isEmpty() {
         return denyPatterns.isEmpty();
     }
 
+    static int size() {
+        return denyPatterns.size();
+    }
+
     static void checkDenied(String selector, Node node) {
-        List<String> patterns = denyPatterns;
+        List<DenyPattern> patterns = denyPatterns;
         if (patterns.isEmpty() || node == null) {
             return;
         }
-        for (Node n = node; n != null; n = SkinNodes.container(n)) {
-            for (String pattern : patterns) {
-                if (matches(pattern, n.getId(), n.getStyleClass(), text(n), Selectors.typeName(n))) {
+        for (DenyPattern pattern : patterns) {
+            Set<Node> labelled = pattern.labelled(node);
+            for (Node n = node; n != null; n = SkinNodes.container(n)) {
+                if (pattern.matches(n) || labelled.contains(n)) {
                     throw denied("Node '" + selector + "'", pattern);
                 }
             }
+        }
+        for (Node n = node; n != null; n = SkinNodes.container(n)) {
             MenuItem item = SkinNodes.menuItem(n);
             if (item != null) {
                 matchMenuItem(item);
@@ -91,7 +103,7 @@ final class DenyList {
         }
     }
 
-    /** Menu items are no nodes; {@code #id}, {@code .styleClass} and {@code text=} apply to them and their parent menus. */
+    /** Menu items are no nodes; see {@link DenyPattern#matches(MenuItem)}. The patterns also apply to their parent menus. */
     static void checkMenuItem(MenuItem item) {
         if (denyPatterns.isEmpty() || item == null) {
             return;
@@ -106,8 +118,8 @@ final class DenyList {
 
     private static void matchMenuItem(MenuItem item) {
         for (MenuItem i = item; i != null; i = i.getParentMenu()) {
-            for (String pattern : denyPatterns) {
-                if (matches(pattern, i.getId(), i.getStyleClass(), i.getText(), i.getClass().getSimpleName())) {
+            for (DenyPattern pattern : denyPatterns) {
+                if (pattern.matches(i)) {
                     throw denied("Menu item '" + item.getText() + "'", pattern);
                 }
             }
@@ -227,7 +239,7 @@ final class DenyList {
         }
     }
 
-    /** Tabs are no nodes; {@code #id}, {@code .styleClass} and {@code text=} apply to them, and to their TabPane. */
+    /** Tabs are no nodes; see {@link DenyPattern#matches(Tab)}. The patterns also apply to their TabPane. */
     static void checkTab(Tab tab, TabPane pane) {
         if (denyPatterns.isEmpty()) {
             return;
@@ -237,8 +249,8 @@ final class DenyList {
     }
 
     private static void matchTab(Tab tab) {
-        for (String pattern : denyPatterns) {
-            if (matches(pattern, tab.getId(), tab.getStyleClass(), tab.getText(), tab.getClass().getSimpleName())) {
+        for (DenyPattern pattern : denyPatterns) {
+            if (pattern.matches(tab)) {
                 throw denied("Tab '" + tab.getText() + "'", pattern);
             }
         }
@@ -313,28 +325,7 @@ final class DenyList {
         }
     }
 
-    private static boolean matches(String pattern, String id, List<String> styleClass, String text, String type) {
-        String p = pattern.trim();
-        if (p.isEmpty()) {
-            return false;
-        }
-        if (p.startsWith("#")) {
-            return p.substring(1).equals(id);
-        }
-        if (p.startsWith(".")) {
-            return styleClass.contains(p.substring(1));
-        }
-        if (p.startsWith("text=")) {
-            return p.substring(5).equals(text);
-        }
-        return type.equals(p);
-    }
-
-    private static String text(Node node) {
-        return node instanceof Labeled ? ((Labeled) node).getText() : null;
-    }
-
-    private static FxPilotException denied(String what, String pattern) {
+    private static FxPilotException denied(String what, DenyPattern pattern) {
         return new FxPilotException(403, Codes.NODE_DENIED, what + " is denied by fxpilot.deny='" + pattern + "'");
     }
 }

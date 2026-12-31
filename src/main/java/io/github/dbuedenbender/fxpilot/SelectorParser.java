@@ -37,10 +37,12 @@ final class SelectorParser {
                 || s.startsWith("ref=") || s.startsWith("path=")) {
             return s;
         }
-        if (s.matches("[A-Za-z_][A-Za-z0-9_\\-]*") && !Character.isUpperCase(s.charAt(0))) {
-            return "#" + s;
-        }
-        return s;
+        return isBareId(s) ? "#" + s : s;
+    }
+
+    /** A plain name with a lower-case first letter is an fx:id, any other plain name a type. */
+    static boolean isBareId(String s) {
+        return s.matches("[A-Za-z_][A-Za-z0-9_\\-]*") && !Character.isUpperCase(s.charAt(0));
     }
 
     /** Index from the older {@code id=<fx:id>@<n>} selector form, or {@code null}. */

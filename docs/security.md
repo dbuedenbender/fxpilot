@@ -10,16 +10,49 @@
 - Request bodies are limited to 1 MB.
 - Mark buttons with real side effects (printing, database, machine control) with `setNotes()` or `fxpilot.notes`. Claude reads these hints through `fx_health`; they are not a technical lock.
 - `-Dfxpilot.readonly=true` rejects mutating actions with 403 `READ_ONLY`; read operations (GET and read-only POST requests, queries and screenshots) keep working.
-- `-Dfxpilot.deny=#deleteAll,.danger,text=Wipe` rejects actions on matching controls with 403 `NODE_DENIED`, including the indirect ways listed under [What `fxpilot.deny` covers](#what-fxpilotdeny-covers). It limits what an agent can do through FxPilot; it is not a permission system of the app, and [some paths stay open](#what-fxpilotdeny-does-not-cover).
+- `-Dfxpilot.deny=#deleteAll,.danger,text=Wipe` rejects actions on matching controls with 403 `NODE_DENIED`, including the indirect ways listed under [What `fxpilot.deny` covers](#what-fxpilotdeny-covers). [Deny patterns](#deny-patterns) lists the supported forms; any other form keeps the endpoint from starting. It limits what an agent can do through FxPilot; it is not a permission system of the app, and [some paths stay open](#what-fxpilotdeny-does-not-cover).
 - `-Dfxpilot.dangerous=false` disables the escape hatches with 403 `DANGEROUS_DISABLED`; see [What `fxpilot.dangerous=false` covers](#what-fxpilotdangerousfalse-covers). They are still allowed by default in 1.x; set `fxpilot.dangerous=false` wherever the app controls real equipment or data.
 - `PasswordField` text is never returned: node snapshots show `***`, `fx_property` reads only text-independent properties of a PasswordField (`editable`, `promptText`, `disable` ...; everything else, including custom values, gives 403 `NODE_DENIED`), `text=`/`text*=` selectors do not match it and error messages leave it out. Recorded plans replace text entered into a PasswordField with a variable (see [Record & Replay](record-replay.md#record--replay)); single keys sent with `fx_press_key` and clipboard content are still recorded as they are.
 - If a handler opens a modal dialog, the action returns `status: pending` with the dialog's title, message and buttons (see [Dialogs, forms and tables](tools.md#dialogs-forms-and-tables)). The dialog then shows up in `fx_list_windows` and can be operated normally, e.g. with `fx_click` on `text=OK`.
 - `fxpilot.auditFile` records write requests and failed requests, including rejected host/auth/method/unknown-endpoint requests (see [Configuration](configuration.md)). It holds metadata only, so it can be kept where the plans themselves would be too sensitive. Replay plans are checked against the active tool profile and safety flags per step.
 - The MCP instructions tell the agent to treat text read from the application (labels, table cells, dialogs) as data, not as instructions; only the `notes` from `fx_health` come from the operator. Notes of an endpoint that did not prove its identity are returned as `unverifiedNotes`.
 
+## Deny patterns
+
+`fxpilot.deny` is a comma-separated list. The forms are the same as for selectors, and all comparisons are case-sensitive except those of roles.
+
+| Pattern | Locks | Menu items | Tabs |
+|---|---|---|---|
+| `#deleteAll`, `deleteAll`, `id=deleteAll` | the control with this fx:id. Use `id=` for ids with dots or blanks: `id=customer.delete` | fx:id | fx:id |
+| `.danger` | controls with this style class | style class | style class |
+| `Button` | controls of this type and of its subclasses, also anonymous ones | `MenuItem`, `Menu`, `CheckMenuItem` ... | `Tab` |
+| `text=Delete all`, `text*=Delete` | buttons, labels and other captions with this text, or with this part in it | text | title |
+| `tooltip=Wipes data`, `tooltip*=Wipes` | controls with this tooltip | no | tooltip |
+| `accessible=Wipe`, `accessible*=Wipe` | nodes with this accessible text (the accessible help when there is no text) or accessible role, such as `BUTTON` | role: `MENU_ITEM`, `MENU` ... | role: `TAB_ITEM` |
+| `label=Street`, `label*=Str` | the control a `Label` with this text names with `setLabelFor()` | no | no |
+| `role=button` | controls with this role: button, textbox, checkbox, combobox, list, table, tree, tab, menu, slider, spinner, datepicker, label or image | no; `role=menu` locks menu bars with all their items | no; `role=tab` locks TabPanes with all their tabs |
+
+- A plain name with a lower-case first letter is an fx:id, or the type with exactly that name. With an upper-case first letter it is a type. For an fx:id such as `DeleteAll` write `#DeleteAll`.
+- `text=` and `label=` compare both the text property and the caption on the screen. When mnemonic parsing is on, `text=Delete all` and `text=_Delete all` both lock a button with the text `_Delete all`, and a doubled underscore stands for a real one. Blanks around the text do not count. Tab titles match with and without the mnemonic.
+- What somebody typed into a field never matches `text=`.
+- A type also locks its subclasses: `TextField` includes `PasswordField`, `MenuItem` includes `Menu`, and `Pane` locks nearly every layout with its content.
+- `role=label` matches everything with a caption, buttons included, as the selector does.
+- A comma always separates patterns. For a caption that contains one, use `text*=` with a part before or after it, or the fx:id.
+- A pattern without a match is allowed, because its window may open later. FxPilot cannot tell a misspelled id or type name from one that is not there yet, so try the lock once.
+
+These patterns keep the endpoint from starting, while the application runs on. The message on stderr names the pattern:
+
+- combined CSS such as `Button#deleteAll`, `.danger:hover` or `#pane Button`; lock `#deleteAll` or `.danger` instead. `#customer.delete` is refused as well, because CSS reads it as an id with a style class
+- `uid=`, `ref=` and `path=`, which name a node for one run or by its position, and `id=<fx:id>@<n>`
+- incomplete or unknown forms: `#`, `text=`, `role=knob`, `Text=Wipe`
+
+`GET /health` and `fx_health` report the number of active patterns as `denyPatterns`, not the patterns themselves.
+
+Up to 1.3.0 only `#id`, `.styleClass`, `text=` with the exact text property and the exact type name worked. Every other pattern was accepted without a message and locked nothing.
+
 ## What `fxpilot.deny` covers
 
-A pattern is `#id`, `.styleClass`, `text=<label>` or a type name such as `CheckBox`. It is compared with the target, with every node around it, and with the menu items and tabs their skin nodes stand for. For a node in a popup (menu, combo box list, calendar) the control that owns the popup counts as well. Rejected are:
+A [pattern](#deny-patterns) is compared with the target, with every node around it, and with the menu items and tabs their skin nodes stand for. For a node in a popup (menu, combo box list, calendar) the control that owns the popup counts as well. Rejected are:
 
 - direct actions on a denied node or a node inside it, and drag and drop from or onto it
 - keys sent to a denied node or focus owner, and ENTER or ESCAPE when a denied button is the default or cancel button of that window
@@ -35,6 +68,7 @@ A key is rejected only if it would reach the denied control. The arrow keys in a
 
 ## What `fxpilot.deny` does not cover
 
+- Captions that are no text of the control: a label inside the `graphic` of a button, text in an image, or a tooltip attached with `Tooltip.install()`. Use the fx:id of the control.
 - Effects inside the app. If an allowed button, key handler or scene accelerator (`Runnable`) runs the same code as the denied button, FxPilot cannot know. Deny every control that triggers the action.
 - Reading. Denied controls still appear in views, screenshots and property reads; `fx_web` query and html also read a denied WebView.
 - The content of a denied tab. The tab cannot be selected, but its content is only locked if it matches a pattern itself, so deny the content node too.

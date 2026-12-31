@@ -219,8 +219,9 @@ public final class FxPilotServer {
             return;
         }
         try {
-            instance = new FxPilotServer(port, token);
+            // before the port is bound: a lock that cannot take effect must keep the endpoint from starting
             DenyList.setDenyPatterns(parsePatterns(config("fxpilot.deny", "FXPILOT_DENY")));
+            instance = new FxPilotServer(port, token);
             String dangerous = config("fxpilot.dangerous", "FXPILOT_DANGEROUS");
             Policy.setDangerousAllowed(dangerous == null || dangerous.isBlank() || Boolean.parseBoolean(dangerous.trim()));
             // HttpServer.create has bound the port already; the token file is written before start(), so no
@@ -365,6 +366,7 @@ public final class FxPilotServer {
         m.put("requests", requests.get());
         m.put("readonly", readOnly);
         m.put("dangerous", Policy.dangerousAllowed());
+        m.put("denyPatterns", DenyList.size());
         m.put("token", token != null && !token.isEmpty());
         m.put("audit", audit.enabled());
         m.put("actionTimeoutMs", FxThread.actionTimeoutMs());

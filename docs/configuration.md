@@ -12,10 +12,12 @@ Endpoint (inside the app):
 | Hints for the agent                        | `fxpilot.notes` or `FxPilotServer.setNotes()` |                      |                |
 | Strict selectors (ambiguous = error)       | `fxpilot.strictSelectors`                     | `FXPILOT_STRICT`     |                |
 | Read-only (all POSTs rejected)             | `fxpilot.readonly`                            | `FXPILOT_READONLY`   |                |
-| Denied selectors (comma list)              | `fxpilot.deny`                                | `FXPILOT_DENY`       |                |
+| [Deny patterns](security.md#deny-patterns) (comma list) | `fxpilot.deny`                                | `FXPILOT_DENY`       |                |
 | Dangerous operations (default `true`)      | `fxpilot.dangerous`                           | `FXPILOT_DANGEROUS`  |                |
 | Audit log (JSONL file, metadata only)      | `fxpilot.auditFile`                           | `FXPILOT_AUDIT_FILE` |                |
 | Wait for an action before `pending` (ms, default 2000) | `fxpilot.actionTimeoutMs`         | `FXPILOT_ACTION_TIMEOUT_MS` |         |
+
+An unsupported pattern in `fxpilot.deny` keeps the endpoint from starting: the message on stderr names it, and the application runs on without FxPilot.
 
 The wait before `pending` starts when the FX thread starts the action. An action still queued behind a busy FX thread after 10 s (or after `fxpilot.actionTimeoutMs`, if longer) is cancelled with `ACTION_NOT_STARTED`.
 
@@ -23,7 +25,7 @@ The endpoint closes a connection that has not sent its complete request within 1
 
 The audit log records one line per write request (time, method, path, operation, selector, window, action) and the error code of failed requests. Requests rejected before authentication (wrong token, `Host` or `Origin`) are summarized, because any local process can send them: the first one per error code is written at once, later ones as a line with `"rejected": true` and a `count`, at intervals that grow from one minute to one hour. Paths are cut at 200 characters. The log never contains typed text, values or messages, and rotates to `<file>.1` at 8 MiB.
 
-`GET /health` reports the version, the HTTP API version (`apiVersion`), uptime, request count, the last error code, the security posture (`readonly`, `dangerous`, `token`, `audit`) and any open modal dialogs; `GET /operations` lists the operations behind `/exec`, grouped into read, write and dangerous.
+`GET /health` reports the version, the HTTP API version (`apiVersion`), uptime, request count, the last error code, the security posture (`readonly`, `dangerous`, `denyPatterns` as a number, `token`, `audit`) and any open modal dialogs; `GET /operations` lists the operations behind `/exec`, grouped into read, write and dangerous.
 
 MCP server (`java -jar fxpilot.jar`):
 

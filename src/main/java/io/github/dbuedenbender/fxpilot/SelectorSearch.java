@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Node collectors and text/role/id matching used by {@link Selectors}.
@@ -53,17 +54,21 @@ final class SelectorSearch {
     }
 
     static void collectByTooltip(Node node, String needle, boolean contains, List<Node> out) {
-        if (node instanceof Control && ((Control) node).getTooltip() != null) {
-            String text = ((Control) node).getTooltip().getText();
-            if (text != null && (contains ? text.contains(needle) : text.equals(needle))) {
-                out.add(node);
-            }
+        String text = tooltipText(node);
+        if (text != null && (contains ? text.contains(needle) : text.equals(needle))) {
+            out.add(node);
         }
         if (node instanceof Parent) {
             for (Node child : ((Parent) node).getChildrenUnmodifiable()) {
                 collectByTooltip(child, needle, contains, out);
             }
         }
+    }
+
+    /** The text of the control's tooltip, or null. */
+    static String tooltipText(Node node) {
+        return node instanceof Control && ((Control) node).getTooltip() != null
+                ? ((Control) node).getTooltip().getText() : null;
     }
 
 
@@ -139,6 +144,16 @@ final class SelectorSearch {
         }
     }
 
+    /** Whether {@link #matchesRole} knows the role. Creates no node, because the toolkit may not run yet. */
+    static boolean isRole(String role) {
+        try {
+            matchesRole(null, role);
+            return true;
+        } catch (FxPilotException e) {
+            return false;
+        }
+    }
+
     static boolean matchesRole(Node node, String role) {
         switch (role.toLowerCase(Locale.ROOT)) {
             case "button": return node instanceof ButtonBase
@@ -195,10 +210,7 @@ final class SelectorSearch {
     }
 
     static void collectByAccessible(Node node, String needle, boolean contains, List<Node> out) {
-        String text = node.getAccessibleText();
-        if (text == null || text.isEmpty()) {
-            text = node.getAccessibleHelp();
-        }
+        String text = accessibleText(node);
         String role = node.getAccessibleRole() == null ? null : node.getAccessibleRole().name();
         if ((text != null && (contains ? text.contains(needle) : text.equals(needle)))
                 || (role != null && (contains ? role.contains(needle) : role.equalsIgnoreCase(needle)))) {
@@ -211,17 +223,25 @@ final class SelectorSearch {
         }
     }
 
+    /** The accessible text, or the accessible help when there is none. */
+    static String accessibleText(Node node) {
+        String text = node.getAccessibleText();
+        return text == null || text.isEmpty() ? node.getAccessibleHelp() : text;
+    }
+
     static void collectByLabel(Node node, String needle, boolean contains, List<Node> out) {
-        if (node instanceof Label) {
-            String text = ((Label) node).getText();
-            Node target = ((Label) node).getLabelFor();
-            if (target != null && text != null && (contains ? text.contains(needle) : text.equals(needle))) {
-                out.add(target);
-            }
+        collectLabelled(node, label -> label.getText() != null
+                && (contains ? label.getText().contains(needle) : label.getText().equals(needle)), out);
+    }
+
+    /** The nodes that the matching labels name through {@link Label#getLabelFor()}. */
+    static void collectLabelled(Node node, Predicate<Label> matching, List<Node> out) {
+        if (node instanceof Label && ((Label) node).getLabelFor() != null && matching.test((Label) node)) {
+            out.add(((Label) node).getLabelFor());
         }
         if (node instanceof Parent) {
             for (Node child : ((Parent) node).getChildrenUnmodifiable()) {
-                collectByLabel(child, needle, contains, out);
+                collectLabelled(child, matching, out);
             }
         }
     }
