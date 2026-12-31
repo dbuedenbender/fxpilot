@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -87,6 +88,22 @@ class LauncherScriptsTest {
         String readme = Files.readString(Path.of("plugins", "fxpilot", "README.md"), StandardCharsets.UTF_8);
         String sha256 = value("fxpilot-mcp.sh", "^DEFAULT_SHA256=\"([0-9a-f]{64})\"");
         assertTrue(readme.contains("SHA-256 (`" + sha256 + "`)"), "plugins/fxpilot/README.md names another SHA-256");
+    }
+
+    /**
+     * A file with CRLF in its blob and a text attribute shows up as modified in every fresh clone. Dependabot commits
+     * wrapper scripts like that; give such a file "-text" in .gitattributes.
+     */
+    @Test
+    void noTextFileIsStoredWithCrlf() throws Exception {
+        assumeTrue(Files.exists(Path.of(".git")), "not a Git checkout");
+        assumeTrue(Scripts.available("git"), "git is not on the PATH");
+        Scripts.Result result = Scripts.run(Path.of(""), Map.of(), "git", "ls-files", "--eol");
+        assertEquals(0, result.exitCode, result.err);
+        assertTrue(result.out.contains("i/lf"), result.out);
+        List<String> wrong = result.out.lines()
+                .filter(line -> line.matches("i/(crlf|mixed)\\s.*\\sattr/text\\b.*")).collect(Collectors.toList());
+        assertEquals(List.of(), wrong);
     }
 
     @Test

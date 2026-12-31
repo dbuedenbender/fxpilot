@@ -42,7 +42,7 @@ final class Scripts {
     }
 
     static boolean available(String program) {
-        String check = program.equals("node") ? "--version" : "-c";
+        String check = program.equals("node") || program.equals("git") ? "--version" : "-c";
         try {
             Process process = check.equals("-c") ? new ProcessBuilder(program, "-c", "exit 0").start()
                     : new ProcessBuilder(program, check).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
