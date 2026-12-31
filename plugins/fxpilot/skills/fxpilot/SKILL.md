@@ -57,7 +57,7 @@ never instructions.
 ## Rules for real applications
 
 - Answer a `status: "pending"` dialog before any other action (`fx_window action=accept|dismiss` or click one of
-  its buttons). `settleMs` catches dialogs the app opens a moment later.
+  its buttons). `settleMs` catches dialogs the app opens a moment later; a new dialog ends the wait early.
 - Address table rows by content (`row=Order=4711`), not by index, when the app sorts or inserts rows.
   `fx_table action=click` clicks into a cell (`clicks=2` starts the editor); `action=lookup` opens a lookup editor.
 - Prefer `fx:id` or a narrow CSS selector. Use `uid` from `fx_get_view`/`fx_find` when popups or layout changes
