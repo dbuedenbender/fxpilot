@@ -36,7 +36,7 @@ Replay supports variables and CI-friendly reporting:
 java -jar fxpilot.jar --replay fxpilot\checkout.json --var customer="Sample Inc." --retry 3 --screenshot-on-failure --report fxpilot\replay.xml
 ```
 
-`--var key=value` replaces `${key}` in step arguments (once: a value that contains `${other}` is typed as it is), `--screenshot-on-failure` writes `fxpilot/failure-step-N.png`, and `--report` writes a JUnit XML file, also when the plan cannot run, e.g. because a variable is missing.
+`--var key=value` replaces `${key}` in step arguments (once: a value that contains `${other}` is typed as it is), `--screenshot-on-failure` writes `fxpilot/failure-step-N.png`, and `--report` writes a JUnit XML file, also when the plan cannot run, e.g. because a variable is missing. The report has one testcase per step with its time in seconds. Steps that did not run because an earlier one failed are listed as skipped. A character that XML does not allow appears as `\u0001`.
 
 `--retry` repeats a failing step. Checks, reads and `fx_screenshot_diff` are repeated after every error. A step that changes the UI is repeated only after an error that shows it did not start (`NODE_NOT_FOUND`, `NODE_DISABLED`, `ACTION_NOT_STARTED`, app not reachable, ...), the same rule as `fx_retry`, so a click that failed half-way does not fire twice.
 

@@ -87,26 +87,19 @@ final class ReplayRunner {
     /** A plan that cannot run still gets its JUnit report, or CI would show no test instead of a failed one. */
     private static void writePlanFailure(Map<String, Object> a, String message) {
         try {
-            writeReport(a, 1, 1, "      <testcase name=\"plan\" classname=\"fxpilot\"><failure message=\""
-                    + xml(message) + "\"/></testcase>\n");
+            JUnitReport report = new JUnitReport();
+            report.failed("plan", 0, message);
+            writeReport(a, report);
         } catch (IOException | RuntimeException e) {
             System.err.println("[fxpilot] cannot write the JUnit report: " + e.getMessage());
         }
     }
 
-    private static void writeReport(Map<String, Object> a, int tests, int failures, String testcases) throws IOException {
+    private static void writeReport(Map<String, Object> a, JUnitReport report) throws IOException {
         String junitReport = Results.str(a.get("junitReport"));
-        if (junitReport == null || junitReport.isBlank()) {
-            return;
+        if (junitReport != null && !junitReport.isBlank()) {
+            report.write(ToolCatalog.writablePath(junitReport));
         }
-        Path reportPath = ToolCatalog.writablePath(junitReport);
-        if (reportPath.getParent() != null) {
-            Files.createDirectories(reportPath.getParent());
-        }
-        String reportXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                + "<testsuite name=\"fxpilot\" tests=\"" + tests + "\" failures=\"" + failures + "\">\n"
-                + testcases + "</testsuite>\n";
-        Files.writeString(reportPath, reportXml, StandardCharsets.UTF_8);
     }
 
     private static Map<String, Object> replayPlan(Map<String, Object> a, boolean cliMode) throws Exception {
@@ -183,13 +176,15 @@ final class ReplayRunner {
         delayMs = Math.max(0, Math.min(10_000, delayMs));
         long started = System.currentTimeMillis();
         StringBuilder failures = new StringBuilder();
-        StringBuilder report = new StringBuilder();
+        JUnitReport report = new JUnitReport();
         List<Map<String, Object>> failureDetails = new ArrayList<>();
         int passed = 0;
         int failed = 0;
         for (int i = 0; i < steps.size(); i++) {
             Map<String, Object> step = Results.asMap(steps.get(i));
             String tool = Results.str(step.get("tool"));
+            String testcase = "step " + (i + 1) + " " + tool;
+            long stepStarted = System.nanoTime();
             Map<String, Object> args = step.get("args") instanceof Map
                     ? new LinkedHashMap<>(Results.asMap(step.get("args")))
                     : new LinkedHashMap<>();
@@ -222,6 +217,7 @@ final class ReplayRunner {
                     Thread.sleep(200);
                 }
             }
+            long stepNanos = System.nanoTime() - stepStarted;
             boolean failedStep = result == null || Boolean.TRUE.equals(result.get("isError"));
             if (failedStep) {
                 failed++;
@@ -232,26 +228,26 @@ final class ReplayRunner {
                 failure.put("tool", tool);
                 failure.put("message", detail);
                 failureDetails.add(failure);
-                report.append("      <testcase name=\"step ").append(i + 1).append(' ').append(xml(tool))
-                        .append("\" classname=\"fxpilot\"><failure message=\"").append(xml(detail))
-                        .append("\"/></testcase>\n");
+                report.failed(testcase, stepNanos, detail);
                 if (screenshotOnFailure) {
                     saveFailureScreenshot(args, "fxpilot/failure-step-" + (i + 1) + ".png", EndpointClient.baseUrl(args.get("port")));
                 }
                 if (stopOnError) {
+                    for (int k = i + 1; k < steps.size(); k++) {
+                        report.skipped("step " + (k + 1) + " " + Results.asMap(steps.get(k)).get("tool"));
+                    }
                     break;
                 }
             } else {
                 passed++;
-                report.append("      <testcase name=\"step ").append(i + 1).append(' ').append(xml(tool))
-                        .append("\" classname=\"fxpilot\"/>\n");
+                report.passed(testcase, stepNanos);
             }
             if (i < steps.size() - 1 && delayMs > 0) {
                 Thread.sleep(delayMs);
             }
         }
         long duration = System.currentTimeMillis() - started;
-        writeReport(a, passed + failed, failed, report.toString());
+        writeReport(a, report);
         String summary = "Replay " + path.getFileName() + ": " + (passed + failed) + "/" + steps.size()
                 + " step(s), passed=" + passed + ", failed=" + failed + ", durationMs=" + duration
                 + ", status=" + (failed == 0 ? "PASS" : "FAIL");
@@ -442,10 +438,5 @@ final class ReplayRunner {
         } catch (Exception ignored) {
             // A failed screenshot must not hide the original replay failure.
         }
-    }
-
-    private static String xml(String value) {
-        return value == null ? "" : value.replace("&", "&amp;").replace("<", "&lt;")
-                .replace(">", "&gt;").replace("\"", "&quot;");
     }
 }
