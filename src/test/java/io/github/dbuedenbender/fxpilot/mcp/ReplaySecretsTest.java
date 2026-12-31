@@ -181,7 +181,7 @@ class ReplaySecretsTest {
 
     @Test
     void aTextThatTheApplicationShortenedOrCleanedDoesNotShowThePart() throws Exception {
-        String key = "Key-0123456789-0123456789-0123456789-0123456789-0123456789-0123456789";
+        String key = "Key" + "-0123456789".repeat(6);
         SecretMask mask = new SecretMask(Map.of("key", key, "pem", "line-one\r\nline-two"));
         assertEquals("[${key}] [${key}]", mask.mask("[" + key.substring(0, 30) + "...] [" + key.substring(0, 60) + "...]"));
         assertEquals("a ${pem} b ${pem}", mask.mask("a line-one\nline-two b LINE-ONELINE-TWO"));
