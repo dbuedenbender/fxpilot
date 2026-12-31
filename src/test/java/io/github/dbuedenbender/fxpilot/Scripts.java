@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -42,7 +43,7 @@ final class Scripts {
     }
 
     static boolean available(String program) {
-        String check = program.equals("node") || program.equals("git") ? "--version" : "-c";
+        String check = List.of("node", "git", "python", "python3").contains(program) ? "--version" : "-c";
         try {
             Process process = check.equals("-c") ? new ProcessBuilder(program, "-c", "exit 0").start()
                     : new ProcessBuilder(program, check).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();

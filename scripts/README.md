@@ -16,7 +16,14 @@ Windows, Claude Code:
 scripts\install-claude-code.cmd
 ```
 
-The installers download `fxpilot-1.3.0.jar` into `%LOCALAPPDATA%\FxPilot` and register the MCP server with the default endpoint `http://127.0.0.1:8765`.
+Linux and macOS, from a checkout of this repository:
+
+```sh
+sh scripts/install-claude-desktop.sh
+sh scripts/install-claude-code.sh
+```
+
+The installers download `fxpilot-1.3.0.jar` into `%LOCALAPPDATA%\FxPilot` (Linux and macOS: `${XDG_CACHE_HOME:-$HOME/.cache}/fxpilot`) and register the MCP server with the default endpoint `http://127.0.0.1:8765`.
 
 Optional arguments:
 
@@ -25,9 +32,21 @@ scripts\install-claude-desktop.cmd -Version 1.3.0 -Url http://127.0.0.1:8766 -To
 scripts\install-claude-code.cmd -Jar C:\build\fxpilot.jar -Java "C:\Program Files\Eclipse Adoptium\jdk-17\bin\java.exe"
 ```
 
-`-Jar` registers a local jar (e.g. your own build) instead of downloading one. `-Java` picks the Java that runs the MCP server; the installers check that it is Java 11 or newer, because machines that run an older application often have an old `java` on `PATH`.
+```sh
+sh scripts/install-claude-desktop.sh --version 1.3.0 --url http://127.0.0.1:8766 --token your-token
+sh scripts/install-claude-code.sh --jar ~/build/fxpilot.jar --java /opt/jdk-17/bin/java
+```
 
-The Claude Desktop installer copies an existing `claude_desktop_config.json` to a new `claude_desktop_config.json.<timestamp>.bak` and merges the `fxpilot` entry without removing other MCP servers.
+`-Jar` (`--jar`) registers a local jar (e.g. your own build) instead of downloading one. `-Java` (`--java`) picks the Java that runs the MCP server; the installers check that it is Java 11 or newer, because machines that run an older application often have an old `java` on `PATH`.
+
+The Claude Desktop installer copies an existing `claude_desktop_config.json` to a new `claude_desktop_config.json.<timestamp>.bak` and merges the `fxpilot` entry without removing other MCP servers. It stops without a change if the file is not valid JSON.
+
+### Linux and macOS
+
+- `install-claude-code.sh` and `install-claude-desktop.sh` need `install-common.sh` and `fxpilot-mcp.sh` in the same folder. Without `--jar` they register `fxpilot-mcp.sh` by its full path, so every start of the MCP server verifies the jar. Keep the checkout where it is, or run the installer again after moving it.
+- `install-claude-desktop.sh` edits the config with `python3` or `node`. If neither works, it leaves the file alone, prints the entry to add and exits with 1.
+- The default config paths are the ones in the [MCP documentation](https://modelcontextprotocol.io/docs/develop/connect-local-servers): `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS and `~/.config/Claude/claude_desktop_config.json` on Linux. Pass `--config-path <file>` for another one.
+- `--help` lists all options.
 
 ## Remote application host over SSH
 
@@ -109,7 +128,7 @@ scripts\fxpilot-mcp.cmd
 Every download is checked before it goes into the cache; a failed or interrupted download leaves nothing behind.
 
 - The default version is checked against a SHA-256 stored in the scripts, so a jar changed on the server or on the way is rejected.
-- Another version is checked against `FXPILOT_SHA256` (installers: `-Sha256`) if set, otherwise against the `.sha256` file Maven Central publishes next to the jar. That file comes from the same server, so it only catches broken downloads; set `FXPILOT_SHA256` where that matters.
+- Another version is checked against `FXPILOT_SHA256` (installers: `-Sha256`, `--sha256`) if set, otherwise against the `.sha256` file Maven Central publishes next to the jar. That file comes from the same server, so it only catches broken downloads; set `FXPILOT_SHA256` where that matters.
 
 ```bat
 set FXPILOT_VERSION=1.0.0

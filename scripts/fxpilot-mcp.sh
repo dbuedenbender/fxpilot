@@ -78,5 +78,11 @@ fi
 # exec below replaces the shell, so the EXIT trap would not run
 trap - EXIT
 
+# The installers use this to download and verify the jar without starting it.
+if [ "${1:-}" = "--print-jar" ]; then
+    printf '%s\n' "$JAR"
+    exit 0
+fi
+
 # FXPILOT_JAVA picks the Java that runs the MCP server (11 or newer) when the one on PATH is older.
 exec "${FXPILOT_JAVA:-java}" -jar "$JAR"

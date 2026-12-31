@@ -37,7 +37,8 @@ Claude Code:
 claude mcp add --scope user fxpilot -e FXPILOT_URL=http://127.0.0.1:8765 -- java -jar C:\path\to\fxpilot.jar
 ```
 
-Claude Desktop (`%APPDATA%\Claude\claude_desktop_config.json`):
+Claude Desktop (Windows `%APPDATA%\Claude\claude_desktop_config.json`, macOS
+`~/Library/Application Support/Claude/claude_desktop_config.json`, Linux `~/.config/Claude/claude_desktop_config.json`):
 
 ```json
 {
@@ -52,6 +53,9 @@ Claude Desktop (`%APPDATA%\Claude\claude_desktop_config.json`):
 ```
 
 Then restart Claude Desktop completely.
+
+The scripts `install-claude-code` and `install-claude-desktop` (`.cmd` for Windows, `.sh` for Linux and macOS) download
+the jar and make this entry for you, see [scripts/README.md](../scripts/README.md).
 
 ## Add the endpoint to your JavaFX app
 

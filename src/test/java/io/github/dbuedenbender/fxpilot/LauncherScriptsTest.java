@@ -31,6 +31,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -67,6 +68,16 @@ class LauncherScriptsTest {
         assertTrue(sha256.find(), "plugin launcher has no SHA256");
         assertEquals(value("fxpilot-mcp.sh", "^DEFAULT_VERSION=\"([^\"]+)\""), version.group(1));
         assertEquals(value("fxpilot-mcp.sh", "^DEFAULT_SHA256=\"([0-9a-f]{64})\""), sha256.group(1));
+    }
+
+    /** pin-release does not update these; they take the version and its SHA-256 from fxpilot-mcp.sh. */
+    @Test
+    void shellInstallersPinNothingThemselves() throws Exception {
+        for (String script : List.of("install-common.sh", "install-claude-code.sh", "install-claude-desktop.sh")) {
+            String text = Files.readString(Path.of("scripts", script), StandardCharsets.UTF_8);
+            assertFalse(text.contains(value("fxpilot-mcp.sh", "^DEFAULT_VERSION=\"([^\"]+)\"")), script);
+            assertFalse(Pattern.compile("[0-9a-f]{64}").matcher(text).find(), script);
+        }
     }
 
     @Test
