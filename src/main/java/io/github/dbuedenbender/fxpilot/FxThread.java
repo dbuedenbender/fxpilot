@@ -132,8 +132,7 @@ final class FxThread {
     }
 
     static boolean strictSelectors() {
-        String raw = System.getProperty("fxpilot.strictSelectors", System.getenv("FXPILOT_STRICT"));
-        return raw != null && Boolean.parseBoolean(raw.trim());
+        return EndpointSwitches.strictSelectors();
     }
 
     static <T> T query(Callable<T> task) {

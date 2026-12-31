@@ -48,6 +48,9 @@ Every error response carries a stable `code` next to the human-readable message:
 | `INVALID_VALUE` | 400 | Also: a boolean parameter that is not `true` or `false` (`checked=yes` is rejected instead of read as `false`) |
 | `ACTION_FAILED` / `INTERNAL_ERROR` | 500 | Handler threw / unexpected error |
 
+An invalid configuration has no code, because nothing is running that could answer: the endpoint does not start, and the
+MCP server exits with 2. Both name the setting on stderr, see [Safety switches](configuration.md#safety-switches).
+
 An action that has started but not returned within `fxpilot.actionTimeoutMs` is no error: the answer is
 `"status": "pending"` with `"started": true` and `pendingReason` `modal-dialog` or `handler`. Do not repeat it.
 

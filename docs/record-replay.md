@@ -26,7 +26,7 @@ Or as an MCP tool: `fx_replay(file="fxpilot/checkout.json")`.
 |---|---|
 | 0 | Every step passed (or `--dry-run`, `--list-steps` or `--help` succeeded) |
 | 1 | A step failed, or the plan cannot run: unreadable file, no steps, unsupported `planVersion`, missing variable, or an unknown or disabled tool in `--dry-run` |
-| 2 | Wrong command line (unknown option, missing value) or a malformed plan |
+| 2 | Wrong command line (unknown option, missing value), an invalid [safety switch](configuration.md#safety-switches) or a malformed plan |
 
 An unknown first argument such as `--reply` prints the usage and exits with 2 instead of starting the MCP server. `--help` lists all options.
 

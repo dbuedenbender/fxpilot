@@ -44,7 +44,7 @@ final class ReplayCli {
             "  --list-steps             print the steps without the application",
             "",
             "Exit codes: 0 passed; 1 a step failed or the plan cannot run (unreadable, no steps, missing variable,",
-            "unknown or disabled tool in --dry-run); 2 wrong command line or malformed plan.");
+            "unknown or disabled tool in --dry-run); 2 wrong command line, invalid setting or malformed plan.");
 
     /**
      * Handles every command line that does not start the server. An unknown first argument is an error: a typo
@@ -80,6 +80,11 @@ final class ReplayCli {
         }
         if (args.length < 2 || args[1].startsWith("--")) {
             System.err.println("Usage: java -jar fxpilot.jar --replay <plan.json> [options], see --help");
+            return 2;
+        }
+        String invalid = ToolPolicy.invalidSetting();
+        if (invalid != null) {
+            System.err.println("[fxpilot] " + invalid);
             return 2;
         }
         Map<String, Object> a = new LinkedHashMap<>();

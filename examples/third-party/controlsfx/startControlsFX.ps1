@@ -3,7 +3,8 @@
 #   -Java       java.exe of any Java 11+ runtime (default: JAVA, else java on the PATH)
 #   -FxPilotJar fxpilot.jar, agent and MCP server in one (default: FXPILOT_JAR, else the jar of a source build)
 #   -Port       endpoint port (default: FXPILOT_PORT, else 8767, apart from the demo on 8765)
-#   -ReadOnly   true or false (default: FXPILOT_READONLY, else true)
+#   -ReadOnly   true or false (default: FXPILOT_READONLY, else true).
+#               FXPILOT_READONLY=true wins over false, because the endpoint takes the stricter value.
 param(
     [string]$Java,
     [string]$FxPilotJar,

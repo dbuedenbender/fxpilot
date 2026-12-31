@@ -57,7 +57,7 @@ examples\third-party\controlsfx\startControlsFX.bat -Java C:\path\to\jdk-11\bin\
 
 Without `-FxPilotJar` it uses `target\fxpilot.jar` of a source build. `-Port` and `-ReadOnly false` change port and
 mode. Each parameter can also come from an environment variable: `JAVA`, `FXPILOT_JAR`, `FXPILOT_PORT`,
-`FXPILOT_READONLY`. Elsewhere, the same call by hand:
+`FXPILOT_READONLY`. `FXPILOT_READONLY=true` wins over `-ReadOnly false`. Elsewhere, the same call by hand:
 
 ```sh
 java -javaagent:fxpilot.jar=port=8767,token=auto -Dfxpilot.readonly=true @examples/third-party/controlsfx/build/controlsfx.args

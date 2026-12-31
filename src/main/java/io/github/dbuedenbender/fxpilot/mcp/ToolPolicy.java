@@ -15,6 +15,8 @@
  */
 package io.github.dbuedenbender.fxpilot.mcp;
 
+import io.github.dbuedenbender.fxpilot.internal.BooleanSetting;
+
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -54,16 +56,36 @@ final class ToolPolicy {
         callableProfile = explicit == null ? DEFAULT_CALLABLE_PROFILE : explicit;
     }
 
-    private static volatile boolean dangerousAllowed = !"false".equalsIgnoreCase(
-            String.valueOf(System.getenv("FXPILOT_DANGEROUS")).trim());
+    private static volatile boolean dangerousAllowed = allowedByEnv("FXPILOT_DANGEROUS");
     /**
      * {@code FXPILOT_EXEC=false} hides fx_exec, which reaches every endpoint operation and so bypasses the tool
      * profile. On by default in 1.x for compatibility.
      */
-    private static volatile boolean execAllowed = !"false".equalsIgnoreCase(
-            String.valueOf(System.getenv("FXPILOT_EXEC")).trim());
+    private static volatile boolean execAllowed = allowedByEnv("FXPILOT_EXEC");
 
     private ToolPolicy() {
+    }
+
+    /** On unless switched off. An invalid value counts as off here; {@link #invalidSetting} ends the process for it. */
+    private static boolean allowedByEnv(String name) {
+        try {
+            return !Boolean.FALSE.equals(BooleanSetting.parse(name, System.getenv(name)));
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    /** Error text for the first safety switch of the MCP server that is neither true nor false, or null. */
+    static String invalidSetting() {
+        try {
+            for (String name : new String[]{"FXPILOT_DANGEROUS", "FXPILOT_EXEC"}) {
+                BooleanSetting.parse(name, System.getenv(name));
+            }
+            EndpointClient.allowsUnverified();
+            return null;
+        } catch (IllegalArgumentException e) {
+            return e.getMessage();
+        }
     }
 
     /**

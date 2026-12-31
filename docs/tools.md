@@ -127,7 +127,7 @@ fx_find(selector=".button")
 fx_assert(selector=".button", count=3)
 ```
 
-With `-Dfxpilot.strictSelectors=true` (or `FXPILOT_STRICT=true`), ambiguous actions fail instead of guessing:
+With `-Dfxpilot.strictSelectors=true` (or `FXPILOT_STRICT=true`, or the agent argument `strictSelectors=true`), ambiguous actions fail instead of guessing:
 
 ```json
 {"error": "Selector '.button' matches 2 nodes: Button#ok \"OK\", Button#cancel \"Cancel\". Use a more specific selector, nth=<index>, or call fx_find to list them.",
