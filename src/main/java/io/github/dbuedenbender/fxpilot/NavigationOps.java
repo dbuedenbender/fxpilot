@@ -233,7 +233,8 @@ final class NavigationOps {
 
     static Map<String, Object> contextMenu(Map<String, String> p) {
         return FxThread.interact(() -> {
-            Node node = Params.node(p);
+            ActionTarget target = ActionTarget.of(p);
+            Node node = target.node;
             DenyList.checkDenied(p.get("selector"), node);
             Bounds b = node.localToScene(node.getBoundsInLocal());
             Point2D screen = node.localToScreen(b.getWidth() / 2, b.getHeight() / 2);
@@ -243,7 +244,10 @@ final class NavigationOps {
             double sy = screen != null ? screen.getY() : y;
             Event.fireEvent(node, new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED,
                     x, y, sx, sy, false, null));
-            return Params.map("status", "done", "hint", "Context menu requested. Use contextMenuItem to fire an item.");
+            Map<String, Object> result = Params.map("status", "done",
+                    "hint", "Context menu requested. Use contextMenuItem to fire an item.");
+            target.report(result);
+            return result;
         });
     }
 

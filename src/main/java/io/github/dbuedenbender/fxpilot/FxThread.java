@@ -191,31 +191,8 @@ final class FxThread {
         // (in particular "redacted" for PasswordFields) and a recording never stores a password in clear.
         AtomicReference<Map<String, Object>> target = new AtomicReference<>();
         Map<String, Object> result = interact(() -> {
-            List<Node> all = Selectors.findAll(selector, within);
-            boolean disambiguated = nth != null && !nth.isBlank();
-            String index = disambiguated ? nth : Selectors.inlineIdIndex(selector);
-            disambiguated = disambiguated || index != null;
-            Node node = Selectors.pickMatch(selector, all, index);
-            if (requireVisible && !Selectors.isBranchVisible(node)) {
-                throw new FxPilotException(409, Codes.NODE_HIDDEN, "Node '" + selector + "' is hidden");
-            }
-            if (requireEnabled && node.isDisabled()) {
-                throw new FxPilotException(409, Codes.NODE_DISABLED, "Node '" + selector + "' is disabled");
-            }
-            if (all.size() > 1 && !disambiguated && strictSelectors()) {
-                Map<String, Object> details = new LinkedHashMap<>();
-                details.put("selector", selector);
-                if (within != null) {
-                    details.put("within", within);
-                }
-                details.put("matches", all.size());
-                details.put("candidates", Selectors.candidates(all, 5));
-                details.put("hint", "Use a more specific selector, nth=<index>, uid=<uid of a candidate>, "
-                        + "or call fx_find to list them.");
-                throw new FxPilotException(409, Codes.NODE_AMBIGUOUS, "Selector '" + selector + "' matches "
-                        + all.size() + " nodes: " + Selectors.describe(all, 5)
-                        + ". Use a more specific selector, nth=<index>, or call fx_find to list them.", details);
-            }
+            ActionTarget resolved = ActionTarget.of(selector, within, nth, requireVisible, requireEnabled);
+            Node node = resolved.node;
             DenyList.checkDenied(selector, node);
             Map<String, Object> meta = new LinkedHashMap<>();
             meta.put("ref", Selectors.nodePath(node));
@@ -231,20 +208,12 @@ final class FxThread {
             Map<String, Object> actionResult = new LinkedHashMap<>();
             actionResult.put("status", "done");
             actionResult.put("node", NodeInfo.info(node));
-            List<String> warnings = new java.util.ArrayList<>();
-            if (all.size() > 1 && !disambiguated) {
-                actionResult.put("matches", all.size());
-                warnings.add("Selector matched " + all.size() + " nodes, used the first one. "
-                        + "Add #id, a CSS class, text= or nth=<index> to be specific, or call fx_find.");
-            }
+            resolved.report(actionResult);
             if (blocking != null) {
                 actionResult.put("blockedBy", blocking.getTitle() == null ? "" : blocking.getTitle());
-                warnings.add("The node is in a window behind the open modal dialog"
+                ActionTarget.warn(actionResult, "The node is in a window behind the open modal dialog"
                         + (blocking.getTitle() == null || blocking.getTitle().isBlank() ? "" : " '" + blocking.getTitle() + "'")
                         + "; a user cannot reach it. Answer or close the dialog first, or target a node of the dialog.");
-            }
-            if (!warnings.isEmpty()) {
-                actionResult.put("warning", String.join(" ", warnings));
             }
             return actionResult;
         });

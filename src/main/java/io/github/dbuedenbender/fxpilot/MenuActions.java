@@ -42,7 +42,9 @@ final class MenuActions {
         if (menuText == null || menuText.isBlank()) {
             throw new FxPilotException(400, Codes.BAD_REQUEST, "menu is required (text of the top-level menu)");
         }
-        Node target = selector == null || selector.isBlank() ? Selectors.findFirst(MenuBar.class) : Selectors.find(selector, within, nth);
+        ActionTarget resolved = selector == null || selector.isBlank() ? null
+                : ActionTarget.of(selector, within, nth, false, false);
+        Node target = resolved == null ? Selectors.findFirst(MenuBar.class) : resolved.node;
         DenyList.checkDenied(selector == null ? "MenuBar" : selector, target);
         if (!(target instanceof MenuBar)) {
             throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, Selectors.typeName(target) + " is not a MenuBar");
@@ -60,6 +62,9 @@ final class MenuActions {
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("menu", menu.getText());
+        if (resolved != null) {
+            resolved.report(result);
+        }
         if (itemText == null || itemText.isBlank()) {
             DenyList.checkMenuItem(menu);
             menu.show();

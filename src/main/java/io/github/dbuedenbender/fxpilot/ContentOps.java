@@ -50,11 +50,13 @@ final class ContentOps {
 
     static Map<String, Object> webExecute(Map<String, String> p) {
         return FxThread.interact(() -> {
-            Node node = Params.node(p);
-            DenyList.checkDenied(p.get("selector"), node);
-            Object engine = webEngine(node);
-            Object result = Reflect.invoke(engine, "executeScript", Params.req(p, "script"));
-            return Params.map("status", "done", "result", result == null ? null : String.valueOf(result));
+            ActionTarget target = ActionTarget.of(p);
+            DenyList.checkDenied(p.get("selector"), target.node);
+            Object engine = webEngine(target.node);
+            Object value = Reflect.invoke(engine, "executeScript", Params.req(p, "script"));
+            Map<String, Object> result = Params.map("status", "done", "result", value == null ? null : String.valueOf(value));
+            target.report(result);
+            return result;
         });
     }
 
@@ -194,13 +196,16 @@ final class ContentOps {
     static Map<String, Object> imageAction(Map<String, String> p) {
         AtomicReference<CapturedImage> captured = new AtomicReference<>();
         Map<String, Object> result = FxThread.query(() -> {
-            Node node = Params.node(p);
+            ActionTarget target = ActionTarget.of(p);
+            Node node = target.node;
             if (!(node instanceof ImageView) || ((ImageView) node).getImage() == null) {
                 throw new FxPilotException(400, Codes.IMAGE_NOT_FOUND, Selectors.typeName(node) + " has no image");
             }
             Image image = ((ImageView) node).getImage();
             captured.set(new CapturedImage(Screenshots.toBufferedImage(image), image.getWidth(), image.getHeight()));
-            return Params.map("status", "done");
+            Map<String, Object> done = Params.map("status", "done");
+            target.report(done);
+            return done;
         });
         Path path = Path.of(Params.req(p, "file"));
         if (Files.exists(path) && !Params.bool(p, "overwrite")) {

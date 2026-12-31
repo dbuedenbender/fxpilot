@@ -127,7 +127,9 @@ fx_find(selector=".button")
 fx_assert(selector=".button", count=3)
 ```
 
-With `-Dfxpilot.strictSelectors=true` (or `FXPILOT_STRICT=true`, or the agent argument `strictSelectors=true`), ambiguous actions fail instead of guessing:
+For the second node of `fx_drag` and `scrollTo` (`target`), the count is `targetMatches`, and `targetNth` picks a match.
+
+With `-Dfxpilot.strictSelectors=true` (or `FXPILOT_STRICT=true`, or the agent argument `strictSelectors=true`), ambiguous actions fail instead of guessing. This applies to every operation that changes something, including keys, drags with source and target, menus and `fx_set_expanded`; reads keep using the first match, and so does `within`:
 
 ```json
 {"error": "Selector '.button' matches 2 nodes: Button#ok \"OK\", Button#cancel \"Cancel\". Use a more specific selector, nth=<index>, or call fx_find to list them.",

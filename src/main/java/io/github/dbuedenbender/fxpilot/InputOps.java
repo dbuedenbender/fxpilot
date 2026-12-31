@@ -97,8 +97,10 @@ final class InputOps {
         Modifiers modifiers = parseModifiers(p.get("modifiers"));
         return FxThread.interact(() -> {
             Node target;
+            ActionTarget resolved = null;
             if (p.get("selector") != null && !p.get("selector").isBlank()) {
-                target = Selectors.find(p.get("selector"), p.get("within"), p.get("nth"));
+                resolved = ActionTarget.of(p);
+                target = resolved.node;
             } else {
                 Window win = Selectors.window(p.get("window"));
                 target = win.getScene().getFocusOwner() == null ? win.getScene().getRoot() : win.getScene().getFocusOwner();
@@ -107,6 +109,9 @@ final class InputOps {
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("status", "done");
             result.put("node", NodeInfo.info(target));
+            if (resolved != null) {
+                resolved.report(result);
+            }
             return result;
         });
     }
@@ -228,7 +233,7 @@ final class InputOps {
         }
         Map<String, Object> answer = new LinkedHashMap<>(result);
         String warning = disabled.get() + " Wait until it is enabled, or pass requireEnabled=true to get an error instead.";
-        answer.merge("warning", warning, (first, second) -> first + " " + second);
+        ActionTarget.warn(answer, warning);
         return answer;
     }
 
@@ -293,7 +298,18 @@ final class InputOps {
         Event.fireEvent(node, event);
     }
 
-    static void scrollTo(Node node, Map<String, String> p) {
+    static Map<String, Object> scrollTo(Map<String, String> p) {
+        AtomicReference<ActionTarget> target = new AtomicReference<>();
+        Map<String, Object> result = Params.action(p, n -> scrollTo(n, p, target));
+        if (target.get() == null || !"done".equals(result.get("status"))) {
+            return result;
+        }
+        Map<String, Object> answer = new LinkedHashMap<>(result);
+        target.get().report(answer);
+        return answer;
+    }
+
+    private static void scrollTo(Node node, Map<String, String> p, AtomicReference<ActionTarget> resolved) {
         int index = Params.intVal(p, "index", Params.intVal(p, "row", -1));
         if (node instanceof ListView && index >= 0) {
             ((ListView<?>) node).scrollTo(index);
@@ -319,7 +335,8 @@ final class InputOps {
             ScrollPane pane = (ScrollPane) node;
             String targetSelector = p.get("target");
             if (targetSelector != null && !targetSelector.isBlank()) {
-                Node target = Selectors.find(targetSelector, p.get("targetWithin"), p.get("targetNth"));
+                resolved.set(ActionTarget.second(p));
+                Node target = resolved.get().node;
                 Node content = pane.getContent();
                 Bounds targetBounds;
                 Bounds contentBounds;
@@ -358,8 +375,10 @@ final class InputOps {
     static Map<String, Object> drag(Map<String, String> p) {
         Modifiers mods = parseModifiers(p.get("modifiers"));
         return FxThread.interact(() -> {
-            Node source = Params.node(p);
-            Node target = Selectors.find(Params.req(p, "target"), p.get("targetWithin"), p.get("targetNth"));
+            ActionTarget from = ActionTarget.of(p);
+            ActionTarget to = ActionTarget.second(p);
+            Node source = from.node;
+            Node target = to.node;
             DenyList.checkDenied(p.get("selector"), source);
             DenyList.checkDenied(p.get("target"), target);
             Policy.checkClick(source, MouseButton.PRIMARY);
@@ -369,6 +388,8 @@ final class InputOps {
             m.put("status", "done");
             m.put("source", NodeInfo.info(source));
             m.put("target", NodeInfo.info(target));
+            from.report(m);
+            to.report(m);
             return m;
         });
     }
