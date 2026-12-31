@@ -111,6 +111,8 @@ final class Operations {
         dangerous("image", ContentOps::imageAction);
         read("tooltip", ContentOps::tooltip);
         read("idle", p -> FxThread.idle());
+        // must not use the FX thread: it is busy while a pending action runs
+        read("actionStatus", p -> PendingActions.INSTANCE.status(req(p, "actionId")));
     }
 
     private Operations() {

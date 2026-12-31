@@ -63,7 +63,9 @@ final class McpInstructions {
                 + "(title, message, buttons, defaultButton): answer the dialog first ("
                 + when("fx_window", "fx_window action=accept or dismiss, or ")
                 + "click one of its buttons), never continue past it; settleMs=<ms> on an action also reports dialogs "
-                + "the app opens a moment later. Forms that validate on ENTER or focus loss need fx_set_text "
+                + "the app opens a moment later. A pending action can still fail: "
+                + when("fx_exec", "fx_exec op=actionStatus args={actionId} answers running, done or failed, and ")
+                + "fx_health lists failures as failedActions. Forms that validate on ENTER or focus loss need fx_set_text "
                 + "commit=enter|tab|focus. "
                 + when("fx_table", "Address table rows by content (row=Order=4711) rather than by index when the "
                 + "app sorts or inserts rows; fx_table action=rows snapshot=... and action=diff show what an action "

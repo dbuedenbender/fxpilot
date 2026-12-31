@@ -27,7 +27,7 @@ The endpoint closes a connection that has not sent its complete request within 1
 
 The audit log records one line per write request (time, method, path, operation, selector, window, action) and the error code of failed requests. Requests rejected before authentication (wrong token, `Host` or `Origin`) are summarized, because any local process can send them: the first one per error code is written at once, later ones as a line with `"rejected": true` and a `count`, at intervals that grow from one minute to one hour. Paths are cut at 200 characters. The log never contains typed text, values or messages, and rotates to `<file>.1` at 8 MiB.
 
-`GET /health` reports the version, the HTTP API version (`apiVersion`), uptime, request count, the last error code, the security posture (`readonly`, `dangerous`, `strictSelectors`, `denyPatterns` as a number, `token`, `audit`) and any open modal dialogs; `GET /operations` lists the operations behind `/exec`, grouped into read, write and dangerous.
+`GET /health` reports the version, the HTTP API version (`apiVersion`), uptime, request count, the last error code, the security posture (`readonly`, `dangerous`, `strictSelectors`, `denyPatterns` as a number, `token`, `audit`), any open modal dialogs and the last [pending actions that failed](error-codes.md#error-codes) (`failedActions`); `GET /operations` lists the operations behind `/exec`, grouped into read, write and dangerous.
 
 MCP server (`java -jar fxpilot.jar`):
 

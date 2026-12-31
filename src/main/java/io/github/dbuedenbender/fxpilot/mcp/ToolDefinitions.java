@@ -370,7 +370,8 @@ final class ToolDefinitions {
                 + "dedicated tool, and recording captures the call for replay. FXPILOT_EXEC=false hides fx_exec; "
                 + "FXPILOT_DANGEROUS=false rejects dangerous operations such as webExecute or propertySet. "
                 + "Example: op=tableCell, args={selector:\"orders\", row:\"Order=4711\", column:\"State\"}.",
-                props("op", "string", "Operation name, e.g. tableCell, propertyGet, webQuery", "args", "object",
+                props("op", "string", "Operation name, e.g. tableCell, propertyGet, webQuery, "
+                        + "actionStatus (args: actionId of a pending action)", "args", "object",
                         "Operation arguments"), "op"));
         t.add(tool("fx_hotkey", Profile.STANDARD, Kind.WRITE, RECORDED,
                 (a, base) -> ToolHandlers.exec("hotkey", a, base),

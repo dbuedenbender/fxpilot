@@ -146,7 +146,7 @@ Errors carry `details` that tell the agent how to continue: the candidates of an
 
 These are the places where agents most often lose track of a real application.
 
-**Modal dialogs.** An action whose handler opens a modal dialog (`showAndWait`, an `Alert`) returns `status: "pending"` with the dialog's `title`, `message`, `buttons` and `defaultButton`. Answer it first with `fx_window(action="accept")` / `"dismiss"` or a click on one of its buttons. Some applications open the dialog a moment later with `Platform.runLater`, e.g. after a validation; `settleMs` waits for that and reports it the same way:
+**Modal dialogs.** An action whose handler opens a modal dialog (`showAndWait`, an `Alert`) returns `status: "pending"` with the dialog's `title`, `message`, `buttons` and `defaultButton`. Answer it first with `fx_window(action="accept")` / `"dismiss"` or a click on one of its buttons. The answer also has an `actionId`: `fx_exec(op="actionStatus", args={actionId: "..."})` tells later whether the action is `running`, `done` or `failed` (see [Error codes](error-codes.md#error-codes)). Some applications open the dialog a moment later with `Platform.runLater`, e.g. after a validation; `settleMs` waits for that and reports it the same way:
 
 ```
 fx_click(selector="saveButton", settleMs=500)

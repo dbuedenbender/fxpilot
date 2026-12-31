@@ -388,6 +388,10 @@ public final class FxPilotServer {
         if (!dialogs.isEmpty()) {
             m.put("dialogs", dialogs);
         }
+        List<Map<String, Object>> failures = PendingActions.INSTANCE.failures();
+        if (!failures.isEmpty()) {
+            m.put("failedActions", failures);
+        }
         String n = notes != null ? notes : System.getProperty("fxpilot.notes");
         if (n != null && !n.isBlank()) {
             m.put("notes", n);

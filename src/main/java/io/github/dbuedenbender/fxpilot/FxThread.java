@@ -33,7 +33,7 @@ final class FxThread {
     /** How long a query may take, and how long an action may wait for the FX thread to start it. Tests shorten it. */
     static volatile long queryTimeoutMs = 10_000;
     static final long ACTION_WAIT_MS = 2_000;
-    /** How long {@link #pending()} waits for the nested event loop of a modal dialog to answer. */
+    /** How long {@link #pending} waits for the nested event loop of a modal dialog to answer. */
     private static final long DIALOG_QUERY_MS = 1_000;
 
     /**
@@ -250,12 +250,14 @@ final class FxThread {
             return running.done.join();
         }
         // the caller only sees "pending"; a failure after that would otherwise vanish
+        String id = PendingActions.INSTANCE.started();
         running.done.whenComplete((ok, error) -> {
+            PendingActions.INSTANCE.finished(id, error);
             if (error != null) {
-                System.err.println("[fxpilot] pending action failed later: " + error);
+                System.err.println("[fxpilot] pending action " + id + " failed later: " + error);
             }
         });
-        return pending();
+        return pending(id);
     }
 
     private static void awaitStart(Task<?> task) {
@@ -282,27 +284,37 @@ final class FxThread {
             Thread.currentThread().interrupt();
             throw new FxPilotException(500, Codes.INTERRUPTED, "interrupted");
         } catch (ExecutionException e) {
-            Throwable cause = e.getCause();
-            if (cause instanceof FxPilotException) {
-                throw (FxPilotException) cause;
-            }
-            if (cause instanceof NumberFormatException) {
-                // e.g. index=abc; a client error, not a failing handler
-                throw new FxPilotException(400, Codes.INVALID_NUMBER, "invalid number: " + cause.getMessage());
-            }
-            throw new FxPilotException(500, Codes.ACTION_FAILED, "Action failed: " + cause);
+            throw failure(e.getCause());
         }
     }
+
+    /** The error an action reports for an exception of its work. */
+    static FxPilotException failure(Throwable cause) {
+        if (cause instanceof FxPilotException) {
+            return (FxPilotException) cause;
+        }
+        if (cause instanceof NumberFormatException) {
+            // e.g. index=abc; a client error, not a failing handler
+            return new FxPilotException(400, Codes.INVALID_NUMBER, "invalid number: " + cause.getMessage());
+        }
+        return new FxPilotException(500, Codes.ACTION_FAILED, "Action failed: " + cause);
+    }
+
+    /** Names no tool for actionStatus: the MCP server may run without fx_exec, and other clients have no tools. */
+    private static final String OUTCOME_HINT = "Whether the action succeeds is known only when its handler returns: "
+            + "fx_health lists it by actionId under failedActions if it failed, and the operation actionStatus reports "
+            + "running, done or failed even while the FX thread is busy.";
 
     /**
      * The answer for an action that has not returned. A modal dialog opened with {@code showAndWait} runs a nested
      * event loop, so its title, text and buttons can still be read; they go into the answer, so the agent sees the
      * dialog (often an error or a confirmation) before it sends the next action.
      */
-    static Map<String, Object> pending() {
+    private static Map<String, Object> pending(String actionId) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("status", "pending");
         result.put("started", true);
+        result.put("actionId", actionId);
         List<Map<String, Object>> dialogs = null;
         try {
             dialogs = query(() -> Dialogs.modalDialogs(Set.of()), DIALOG_QUERY_MS);
@@ -313,11 +325,11 @@ final class FxThread {
             result.put("pendingReason", "modal-dialog");
             result.put("dialogs", dialogs);
             result.put("hint", "The action opened a modal dialog and waits for it. Read the dialog and answer it "
-                    + "(fx_window action=accept|dismiss or click one of its buttons) before any other action.");
+                    + "(fx_window action=accept|dismiss or click one of its buttons) before any other action. " + OUTCOME_HINT);
         } else {
             result.put("pendingReason", "handler");
             result.put("hint", "The FX thread is still busy, probably a modal dialog or a long-running handler. "
-                    + "Call fx_list_windows or fx_screenshot to see what is open.");
+                    + "Call fx_list_windows or fx_screenshot to see what is open. " + OUTCOME_HINT);
         }
         return result;
     }

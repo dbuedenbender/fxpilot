@@ -21,7 +21,7 @@ Every error response carries a stable `code` next to the human-readable message:
 | `NODE_AMBIGUOUS` | 409 | Selector matches several nodes (strict mode), or a row condition matches several rows |
 | `STALE_UID` | 404 | The node behind a `uid=` handle is gone or no longer showing |
 | `WINDOW_NOT_FOUND` | 404 | Window index does not exist |
-| `ITEM_NOT_FOUND` / `ROW_NOT_FOUND` / `TAB_NOT_FOUND` | 404 | Combo/list/table/tab entry missing |
+| `ITEM_NOT_FOUND` / `ROW_NOT_FOUND` / `TAB_NOT_FOUND` | 404 | Combo/list/table/tab entry missing, or `actionStatus` does not know the `actionId` |
 | `TREE_ITEM_NOT_FOUND` / `MENU_NOT_FOUND` | 404 | Tree item or menu missing |
 | `UNSUPPORTED_NODE` | 400 | Action not supported by this control |
 | `NOT_SCROLLABLE` | 400 | Node has no scroll bar |
@@ -53,6 +53,21 @@ MCP server exits with 2. Both name the setting on stderr, see [Safety switches](
 
 An action that has started but not returned within `fxpilot.actionTimeoutMs` is no error: the answer is
 `"status": "pending"` with `"started": true` and `pendingReason` `modal-dialog` or `handler`. Do not repeat it.
+
+A pending answer carries an `actionId`, because the handler can still fail after the answer:
+
+```
+GET /exec?op=actionStatus&actionId=3f2a9c01-7          # fx_exec(op="actionStatus", args={actionId: "3f2a9c01-7"})
+{"actionId": "3f2a9c01-7", "status": "failed", "durationMs": 3004, "code": "ACTION_FAILED",
+ "message": "The action failed after it was answered with pending: java.lang.IllegalStateException at com.acme.OrderForm.save(OrderForm.java:42). ..."}
+```
+
+`status` is `running`, `done` or `failed`. The operation only reads and does not use the FX thread, so it also answers
+while the handler blocks it. `GET /health` lists the last five failures as `failedActions`, for sessions without
+`fx_exec` (`FXPILOT_EXEC=false`). The endpoint keeps the last 100 pending actions of the current run of the
+application; other ids give `ITEM_NOT_FOUND`. `message` names the exception types and the place in the code, not the
+exception's own text: applications put typed input into such messages, and the entry outlives the request. The full
+text is on the application's stderr.
 
 `TOOLKIT_NOT_RUNNING` and `FX_THREAD_TIMEOUT` are typical right after the application starts, while it builds its
 first window or loads its context on the FX thread. `fx_wait_for_window` and `fx_wait_for` count them as "not yet" and

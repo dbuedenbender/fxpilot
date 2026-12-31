@@ -497,7 +497,9 @@ final class RecordingSession {
 
     synchronized void recordStep(String tool, Map<String, Object> args, Map<String, Object> result) {
         if (mode != Mode.AGENT || recording == null || paused
-                || Boolean.TRUE.equals(result.get("isError")) || !ToolCatalog.isRecorded(tool)) {
+                || Boolean.TRUE.equals(result.get("isError")) || !ToolCatalog.isRecorded(tool)
+                // the id of a pending action is only known to this run of the application
+                || "fx_exec".equals(tool) && "actionStatus".equals(args.get("op"))) {
             return;
         }
         Map<String, Object> recorded = copyArgs(args);
