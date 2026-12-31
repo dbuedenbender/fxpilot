@@ -78,7 +78,8 @@ final class Assertions {
      * Arguments without a meaning for the check that recorded plans and hand-written ones may carry; they were
      * always ignored and stay legal.
      */
-    private static final Set<String> METADATA = Set.of("timeoutMs", "sensitive", "comment", "description", "note");
+    private static final Set<String> METADATA = Set.of("timeoutMs", "sensitive", "comment", "description", "note",
+            "settleMs", "requireVisible", "requireEnabled");
 
     /** Codes that say the node itself is gone; WINDOW_NOT_FOUND, UNKNOWN_ENDPOINT ... prove nothing about it. */
     private static final Set<String> NODE_GONE = Set.of("NODE_NOT_FOUND", "STALE_UID");

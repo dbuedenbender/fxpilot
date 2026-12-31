@@ -45,6 +45,8 @@ Every tool definition is sent with each request, and the `all` profile's 60 tool
 | `standard` (44 tools) | `core` plus `fx_get_tree`, `fx_hover`, `fx_set_expanded`, `fx_scroll`, `fx_scroll_to`, `fx_click_menu`, `fx_menu`, `fx_context_menu`, `fx_hotkey`, `fx_focus`, `fx_popup`, `fx_text`, `fx_selection`, `fx_table`, `fx_tree`, `fx_tab`, `fx_window`, `fx_wait_for_window`, `fx_screenshot_diff`, `fx_record_start`, `fx_record_stop`, `fx_record_pause`, `fx_record_resume`, `fx_record_discard`, `fx_replay`, `fx_retry`, `fx_idle` |
 | `all` (60 tools) | every tool: the robot, clipboard, canvas, WebView, chart, media, image and property tools on top of `standard` |
 
+`tools/list` has about 20,000 characters for `core`, 44,000 for `standard` and 54,000 for `all`.
+
 Set `FXPILOT_TOOLS=standard` when a session records or replays plans or works with tables, trees, menus and windows, and `FXPILOT_TOOLS=all` when it needs the extended tools. Call `fx_health` first either way: it reports the app, and a tool that the profile hides is rejected with a hint that names the setting.
 
 With `FXPILOT_TOOLS` unset, the `standard` tools are not listed, but they still run when a client calls them by name, inside `fx_batch` and `fx_retry`, and as steps of a replayed plan. Plans recorded with 1.3 or earlier, and user recordings with table, tab, menu or hotkey steps, therefore replay unchanged with `fx_replay` (when listed) and `java -jar fxpilot.jar --replay`. An explicit `FXPILOT_TOOLS=core` is strict: it rejects `standard` tools in calls and plans as well. Up to 1.3 the default was `standard`.
