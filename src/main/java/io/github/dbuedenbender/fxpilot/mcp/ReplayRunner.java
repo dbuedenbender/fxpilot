@@ -60,15 +60,23 @@ final class ReplayRunner {
         return replay(a, false);
     }
 
-    /** {@code cliMode} lets the CLI read a plan outside the working directory, like any user-named file. */
     static Map<String, Object> replay(Map<String, Object> a, boolean cliMode) throws Exception {
+        return replay(a, cliMode, Set.of());
+    }
+
+    /**
+     * {@code cliMode} lets the CLI read a plan outside the working directory, like any user-named file.
+     *
+     * @param secretNames variables whose values no message or report may show, in addition to the plan's secrets
+     */
+    static Map<String, Object> replay(Map<String, Object> a, boolean cliMode, Set<String> secretNames) throws Exception {
         if (replayDepth > 0) {
             return Results.toolError("fx_replay cannot run inside a replayed plan");
         }
         replayDepth++;
         try {
             BASELINE_UPDATES.set(boolArg(a, "updateBaselines", false));
-            Map<String, Object> result = replayPlan(a, cliMode);
+            Map<String, Object> result = replayPlan(a, cliMode, secretNames);
             Object structured = result.get("structuredContent");
             Object planError = structured instanceof Map ? ((Map<?, ?>) structured).get("error") : null;
             if (planError != null) {
@@ -102,7 +110,8 @@ final class ReplayRunner {
         }
     }
 
-    private static Map<String, Object> replayPlan(Map<String, Object> a, boolean cliMode) throws Exception {
+    private static Map<String, Object> replayPlan(Map<String, Object> a, boolean cliMode, Set<String> secretNames)
+            throws Exception {
         Object file = a.get("file");
         if (file == null || String.valueOf(file).isBlank()) {
             throw new RpcError(-32602, "file is required (path to a recorded plan)");
@@ -136,19 +145,29 @@ final class ReplayRunner {
                 ? new LinkedHashMap<>(Results.asMap(a.get("variables"))) : new LinkedHashMap<>();
         // without this a replay would type the literal placeholder into the password field
         List<String> missing = new ArrayList<>();
+        Map<String, String> secrets = new LinkedHashMap<>();
+        for (String name : secretNames) {
+            if (variables.get(name) != null) {
+                secrets.put(name, String.valueOf(variables.get(name)));
+            }
+        }
         if (plan.get("secrets") instanceof List) {
             for (Object secret : (List<?>) plan.get("secrets")) {
                 String name = String.valueOf(secret);
                 if (!variables.containsKey(name) || variables.get(name) == null) {
                     missing.add(name);
+                } else {
+                    secrets.put(name, String.valueOf(variables.get(name)));
                 }
             }
         }
         if (!missing.isEmpty()) {
             return planError("Plan " + path.getFileName() + " needs the password variable(s) "
                     + String.join(", ", missing) + ". Pass them with fx_replay variables={\"" + missing.get(0)
-                    + "\": \"...\"} or --var " + missing.get(0) + "=...");
+                    + "\": \"...\"}, --var-env " + missing.get(0) + "=ENVIRONMENT_VARIABLE or --var-file "
+                    + missing.get(0) + "=path");
         }
+        SecretMask mask = new SecretMask(secrets);
         // a ${name} without a value would be typed literally into the app; fail before the first step instead
         Set<String> unknown = new LinkedHashSet<>();
         for (Object rawStep : steps) {
@@ -166,7 +185,8 @@ final class ReplayRunner {
         if (dryRun) {
             List<String> notRunnable = notRunnable(steps, variables);
             if (!notRunnable.isEmpty()) {
-                return planError("Plan " + path.getFileName() + " cannot run:\n  " + String.join("\n  ", notRunnable));
+                return planError("Plan " + path.getFileName() + " cannot run:\n  "
+                        + mask.mask(String.join("\n  ", notRunnable)));
             }
         }
         if (listSteps || dryRun) {
@@ -221,7 +241,7 @@ final class ReplayRunner {
             boolean failedStep = result == null || Boolean.TRUE.equals(result.get("isError"));
             if (failedStep) {
                 failed++;
-                String detail = result == null ? "no result" : Results.textOf(result);
+                String detail = result == null ? "no result" : mask.mask(Results.textOf(result));
                 failures.append("  step ").append(i + 1).append(' ').append(tool).append(": ").append(detail).append('\n');
                 Map<String, Object> failure = new LinkedHashMap<>();
                 failure.put("step", i + 1);

@@ -444,7 +444,8 @@ final class RecordingSession {
             return "";
         }
         return ". Text typed into password fields is not stored; the plan uses ${" + String.join("}, ${", names)
-                + "} instead. Pass the values on replay (fx_replay variables or --var " + names.get(0) + "=...).";
+                + "} instead. Pass the values on replay (fx_replay variables, --var-env " + names.get(0)
+                + "=ENVIRONMENT_VARIABLE or --var-file " + names.get(0) + "=path).";
     }
 
     /** Looks up stable selectors for the uid= selectors of a call that is about to run and may be recorded. */
