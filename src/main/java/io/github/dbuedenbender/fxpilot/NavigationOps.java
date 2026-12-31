@@ -131,7 +131,7 @@ final class NavigationOps {
                     Selectors.typeName(node) + " is not a MenuBar or MenuButton");
         }
         MenuBar bar = (MenuBar) node;
-        Menu menu = findMenu(bar.getMenus(), parts[0]);
+        Menu menu = ShownText.find(bar.getMenus(), parts[0]);
         if (menu == null) {
             throw new FxPilotException(404, Codes.MENU_NOT_FOUND, "Menu '" + parts[0] + "' not found. Available: " + menuTexts(bar));
         }
@@ -146,7 +146,7 @@ final class NavigationOps {
             String label = parts[i].trim();
             MenuItem next = null;
             if (current instanceof Menu) {
-                next = findMenuItem(((Menu) current).getItems(), label);
+                next = ShownText.find(((Menu) current).getItems(), label);
             }
             if (next == null) {
                 throw new FxPilotException(404, Codes.MENU_NOT_FOUND, "Menu item '" + label + "' not found under '" + current.getText() + "'");
@@ -170,7 +170,7 @@ final class NavigationOps {
     }
 
     private static void menuButtonPath(MenuButton button, String[] parts) {
-        MenuItem item = findMenuItem(button.getItems(), parts[0].trim());
+        MenuItem item = ShownText.find(button.getItems(), parts[0].trim());
         if (item == null) {
             List<String> available = new ArrayList<>();
             for (MenuItem entry : button.getItems()) {
@@ -185,7 +185,7 @@ final class NavigationOps {
                     throw new FxPilotException(400, Codes.UNSUPPORTED_ACTION,
                             "'" + parts[i - 1].trim() + "' is not a submenu");
                 }
-                MenuItem next = findMenuItem(((Menu) item).getItems(), parts[i].trim());
+                MenuItem next = ShownText.find(((Menu) item).getItems(), parts[i].trim());
                 if (next == null) {
                     throw new FxPilotException(404, Codes.MENU_NOT_FOUND, "Menu item '" + parts[i].trim()
                             + "' not found under '" + item.getText() + "'");
@@ -201,24 +201,6 @@ final class NavigationOps {
             Policy.checkMenuItem(item);
             MenuActions.fireItem(item);
         }
-    }
-
-    private static Menu findMenu(List<Menu> menus, String text) {
-        for (Menu menu : menus) {
-            if (text.equals(menu.getText())) {
-                return menu;
-            }
-        }
-        return null;
-    }
-
-    private static MenuItem findMenuItem(List<MenuItem> items, String text) {
-        for (MenuItem item : items) {
-            if (text.equals(item.getText())) {
-                return item;
-            }
-        }
-        return null;
     }
 
     private static List<String> menuTexts(MenuBar bar) {
@@ -255,50 +237,47 @@ final class NavigationOps {
     static Map<String, Object> contextMenuItem(Map<String, String> p) {
         String text = Params.req(p, "item");
         return FxThread.interact(() -> {
-            List<String> available = new ArrayList<>();
-            for (Window window : new ArrayList<>(Window.getWindows())) {
-                if (!(window instanceof ContextMenu) || !window.isShowing()) {
-                    continue;
+            // the exact text wins in every open menu before a caption without its mnemonic counts
+            Map<MenuItem, ContextMenu> items = new LinkedHashMap<>();
+            for (Window window : Window.getWindows()) {
+                if (window instanceof ContextMenu && window.isShowing()) {
+                    collectItems(((ContextMenu) window).getItems(), (ContextMenu) window, items);
                 }
-                ContextMenu menu = (ContextMenu) window;
-                MenuItem item = findMenuItemDeep(menu.getItems(), text, available);
-                if (item == null) {
-                    continue;
-                }
-                if (item.isDisable()) {
-                    throw new FxPilotException(409, Codes.NODE_DISABLED, "Menu item '" + text + "' is disabled");
-                }
-                DenyList.checkMenuItem(item);
-                Policy.checkMenuItem(item);
-                if (item instanceof Menu) {
-                    ((Menu) item).show();
-                } else {
-                    menu.hide();
-                    MenuActions.fireItem(item);
-                }
-                return Params.map("status", "done", "item", text);
             }
-            throw new FxPilotException(404, Codes.MENU_NOT_FOUND, "No open context menu has an item '" + text
-                    + "'" + (available.isEmpty() ? " (no context menu is showing)" : ". Available: " + available));
+            MenuItem item = ShownText.find(new ArrayList<>(items.keySet()), text);
+            if (item == null) {
+                List<String> available = new ArrayList<>();
+                for (MenuItem i : items.keySet()) {
+                    if (i.getText() != null) {
+                        available.add(i.getText());
+                    }
+                }
+                throw new FxPilotException(404, Codes.MENU_NOT_FOUND, "No open context menu has an item '" + text
+                        + "'" + (available.isEmpty() ? " (no context menu is showing)" : ". Available: " + available));
+            }
+            if (item.isDisable()) {
+                throw new FxPilotException(409, Codes.NODE_DISABLED, "Menu item '" + text + "' is disabled");
+            }
+            DenyList.checkMenuItem(item);
+            Policy.checkMenuItem(item);
+            if (item instanceof Menu) {
+                ((Menu) item).show();
+            } else {
+                items.get(item).hide();
+                MenuActions.fireItem(item);
+            }
+            return Params.map("status", "done", "item", text);
         });
     }
 
-    private static MenuItem findMenuItemDeep(List<MenuItem> items, String text, List<String> available) {
+    /** All items below the menu in the order they are listed, each with the open menu it was found in. */
+    private static void collectItems(List<MenuItem> items, ContextMenu menu, Map<MenuItem, ContextMenu> out) {
         for (MenuItem item : items) {
-            if (item.getText() != null) {
-                available.add(item.getText());
-            }
-            if (text.equals(item.getText())) {
-                return item;
-            }
+            out.putIfAbsent(item, menu);
             if (item instanceof Menu) {
-                MenuItem hit = findMenuItemDeep(((Menu) item).getItems(), text, available);
-                if (hit != null) {
-                    return hit;
-                }
+                collectItems(((Menu) item).getItems(), menu, out);
             }
         }
-        return null;
     }
 
     static void tabAction(Node node, Map<String, String> p) {
@@ -369,12 +348,7 @@ final class NavigationOps {
         TitledPane pane = index >= 0 && index < accordion.getPanes().size()
                 ? accordion.getPanes().get(index) : null;
         if (pane == null) {
-            for (TitledPane candidate : accordion.getPanes()) {
-                if (text != null && text.equals(candidate.getText())) {
-                    pane = candidate;
-                    break;
-                }
-            }
+            pane = ShownText.find(accordion.getPanes(), text, TitledPane::getText, ShownText::of);
         }
         if (pane == null) {
             throw new FxPilotException(404, Codes.ITEM_NOT_FOUND, "Accordion pane not found");

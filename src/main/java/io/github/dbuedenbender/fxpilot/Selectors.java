@@ -96,7 +96,8 @@ final class Selectors {
      * as understood by {@link Node#lookup(String)}, a bare fx:id, {@code id=<exact fx:id>[@<n>]}
      * (literal id, so ids containing dots work), {@code text=<label>} (exact),
      * {@code text*=<part>} (substring) and {@code role=<name>} (button, textbox, checkbox, ...).
-     * {@code text=} and {@code text*=<part>} prefer visible nodes when the same text exists more than once.
+     * {@code text=} and {@code text*=<part>} prefer visible nodes when the same text exists more than once, and
+     * accept the caption without its mnemonic markup ("Delete all" for "_Delete all") when nothing has the exact text.
      */
     static Node find(String selector) {
         return find(selector, null, null);
@@ -186,7 +187,7 @@ final class Selectors {
                     found.add(hit);
                 }
             } else if (byText) {
-                SelectorSearch.collectByText(root, contains ? sel.substring(6) : sel.substring(5), contains, found);
+                SelectorSearch.collectByText(root, sel.substring(valueStart), contains, false, found);
             } else {
                 if (sel.equals("#") || sel.equals(".") || sel.endsWith("#") || sel.endsWith(".")) {
                     throw new FxPilotException(400, Codes.INVALID_SELECTOR, "Selector '" + selector + "' is incomplete");
@@ -212,6 +213,12 @@ final class Selectors {
                 if (seen.add(n)) {
                     result.add(n);
                 }
+            }
+        }
+        if (byText && result.isEmpty()) {
+            // only without a match of the text itself, so selectors in existing plans keep their node
+            for (Node root : roots) {
+                SelectorSearch.collectByText(root, sel.substring(valueStart), contains, true, result);
             }
         }
         return reachableFirst(byText || byAccessible || byLabel ? SelectorSearch.preferVisible(result) : result);

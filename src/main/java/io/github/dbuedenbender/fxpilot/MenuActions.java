@@ -50,13 +50,7 @@ final class MenuActions {
             throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, Selectors.typeName(target) + " is not a MenuBar");
         }
         MenuBar bar = (MenuBar) target;
-        Menu menu = null;
-        for (Menu m : bar.getMenus()) {
-            if (menuText.equals(m.getText())) {
-                menu = m;
-                break;
-            }
-        }
+        Menu menu = ShownText.find(bar.getMenus(), menuText);
         if (menu == null) {
             throw new FxPilotException(404, Codes.MENU_NOT_FOUND, "Menu '" + menuText + "' not found. Available: " + menuTexts(bar));
         }
@@ -72,13 +66,7 @@ final class MenuActions {
             result.put("hint", "Menu popup opened, no item fired. Pass item=<text> to fire an item.");
             return result;
         }
-        MenuItem item = null;
-        for (MenuItem i : menu.getItems()) {
-            if (itemText.equals(i.getText())) {
-                item = i;
-                break;
-            }
-        }
+        MenuItem item = ShownText.find(menu.getItems(), itemText);
         if (item == null) {
             throw new FxPilotException(404, Codes.ITEM_NOT_FOUND, "Item '" + itemText + "' not found in menu '" + menuText
                     + "'. Available: " + menuItemTexts(menu));

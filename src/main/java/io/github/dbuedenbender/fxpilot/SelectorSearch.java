@@ -180,11 +180,15 @@ final class SelectorSearch {
         }
     }
 
-    static void collectByText(Node node, String text, boolean contains, List<Node> out) {
+    /**
+     * Captions and typed text that match. With {@code shown}, captions are compared as JavaFX draws them, without the
+     * mnemonic markup, and typed text is left out because it has none.
+     */
+    static void collectByText(Node node, String text, boolean contains, boolean shown, List<Node> out) {
         String actual = null;
         if (node instanceof Labeled) {
-            actual = ((Labeled) node).getText();
-        } else if (node instanceof TextInputControl && !(node instanceof PasswordField)) {
+            actual = shown ? ShownText.of((Labeled) node) : ((Labeled) node).getText();
+        } else if (!shown && node instanceof TextInputControl && !(node instanceof PasswordField)) {
             // a password must not be matchable, or text= becomes a guessing oracle
             actual = ((TextInputControl) node).getText();
         }
@@ -193,7 +197,7 @@ final class SelectorSearch {
         }
         if (node instanceof Parent) {
             for (Node child : ((Parent) node).getChildrenUnmodifiable()) {
-                collectByText(child, text, contains, out);
+                collectByText(child, text, contains, shown, out);
             }
         }
     }

@@ -19,6 +19,9 @@ import javafx.scene.control.Labeled;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 
+import java.util.List;
+import java.util.function.Function;
+
 /**
  * The caption a user sees, as opposed to the text property: with mnemonic parsing, "_Delete all" is drawn as
  * "Delete all". Only captions go through here, never the text somebody typed into a field.
@@ -36,6 +39,22 @@ final class ShownText {
         // The button a MenuBar draws for a top-level menu ignores the menu's own mnemonicParsing
         boolean topLevel = item instanceof Menu && item.getParentMenu() == null && item.getParentPopup() == null;
         return item.isMnemonicParsing() || topLevel ? withoutMnemonic(item.getText()) : item.getText();
+    }
+
+    /** The first item with this text; without one, the first whose caption reads like it. Null when there is none. */
+    static <T extends MenuItem> T find(List<T> items, String text) {
+        return find(items, text, MenuItem::getText, ShownText::of);
+    }
+
+    static <T> T find(List<T> items, String text, Function<T, String> raw, Function<T, String> shown) {
+        for (Function<T, String> caption : List.of(raw, shown)) {
+            for (T item : items) {
+                if (text != null && text.equals(caption.apply(item))) {
+                    return item;
+                }
+            }
+        }
+        return null;
     }
 
     /**
