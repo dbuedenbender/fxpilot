@@ -97,16 +97,36 @@ final class Actions {
                 throw new FxPilotException(400, Codes.INVALID_VALUE, "text for type is longer than " + MAX_TYPED
                         + " characters; use setText");
             }
+            checkInput(t, text, commit);
             t.requestFocus();
             t.clear();
             type(node, text, commit);
             return;
         }
+        checkInput(t, "", commit);
         t.requestFocus();
         t.setText(text);
         t.positionCaret(text.length());
         Event.fireEvent(t, key(KeyEvent.KEY_RELEASED, KeyCode.END, ""));
         commit(t, commit);
+    }
+
+    /**
+     * Runs the deny checks of the typed characters and of the commit key before the field changes, so a rejected
+     * input leaves it as it was. {@link #pressOn} checks the key again, because the application's listeners can
+     * change what it triggers (e.g. the default button) while the text goes in.
+     */
+    private static void checkInput(TextInputControl t, String typed, Commit commit) {
+        DenyList.checkTyped(t, typed);
+        if (commit == Commit.ENTER) {
+            checkKey(t, KeyCode.ENTER);
+        } else if (commit == Commit.TAB || commit == Commit.FOCUS) {
+            checkKey(t, KeyCode.TAB); // FOCUS falls back to TAB when the field keeps the focus
+        }
+    }
+
+    private static void checkKey(Node target, KeyCode code) {
+        DenyList.checkKey(target, code, false, false, false, false);
     }
 
     static void commit(TextInputControl t, Commit commit) {
@@ -135,7 +155,7 @@ final class Actions {
     }
 
     private static void pressOn(Node target, KeyCode code) {
-        DenyList.checkKey(target, code, false, false, false, false);
+        checkKey(target, code);
         Event.fireEvent(target, key(KeyEvent.KEY_PRESSED, code, ""));
         Event.fireEvent(target, key(KeyEvent.KEY_RELEASED, code, ""));
     }
@@ -167,7 +187,7 @@ final class Actions {
                     + " characters; use setText");
         }
         TextInputControl t = textInput(node);
-        DenyList.checkTyped(t, text);
+        checkInput(t, text, commit);
         t.requestFocus();
         t.positionCaret(t.getLength()); // getText() may be null
         for (int i = 0; i < text.length(); ) {

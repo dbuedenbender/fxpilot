@@ -65,6 +65,8 @@ A [pattern](#deny-patterns) is compared with the target, with every node around 
 - dialog buttons that `fx_window accept|dismiss` would fire
 - robot clicks, and the start and end of robot drags, when a denied node lies at that point in any window. Points outside the target window's scene and coordinates that are not finite numbers are always rejected (400), because the robot moves the real mouse.
 
+Text input is checked before the field changes: if a typed character or the commit key (`commit=enter|tab|focus`) would reach a denied control, `fx_set_text` and `fx_type` answer `NODE_DENIED` and leave the text and the focus as they were. The commit key is checked again right before it is sent. If a listener of the app makes a denied button the default button while the text goes in, the key is rejected and the text stays in the field.
+
 A key is rejected only if it would reach the denied control. The arrow keys in a text field or list inside a TabPane keep working next to a denied tab.
 
 ## What `fxpilot.deny` does not cover

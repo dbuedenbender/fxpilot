@@ -252,6 +252,7 @@ final class TableOps {
         String column = Params.req(p, "column");
         return Params.action(p, n -> {
             int row = row(n, p);
+            int index = Params.intVal(p, "buttonIndex", 0);
             startEditing(n, row, column);
             Node cell;
             try {
@@ -261,7 +262,6 @@ final class TableOps {
                 throw e;
             }
             List<Button> buttons = editorButtons(cell);
-            int index = Params.intVal(p, "buttonIndex", 0);
             if (buttons.isEmpty()) {
                 cancelEditing(n);
                 throw new FxPilotException(400, Codes.UNSUPPORTED_NODE, "The cell editor of " + row + "/" + column
