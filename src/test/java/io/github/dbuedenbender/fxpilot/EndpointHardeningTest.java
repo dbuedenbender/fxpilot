@@ -22,6 +22,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.net.ConnectException;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -65,7 +66,7 @@ class EndpointHardeningTest {
         List<Socket> idle = new ArrayList<>();
         try {
             for (int i = 0; i < 100; i++) {
-                Socket socket = new Socket("127.0.0.1", FxPilotServer.port());
+                Socket socket = connect();
                 idle.add(socket);
                 String half = i % 2 == 0 ? "GET /hea" : "POST /click HTTP/1.1\r\nHost: 127.0.0.1:" + FxPilotServer.port()
                         + "\r\nX-FxPilot-Client: test\r\nContent-Length: 100\r\n\r\nselector=";
@@ -79,6 +80,21 @@ class EndpointHardeningTest {
             }
         }
         assertError(get("/does-not-exist"), 404, "UNKNOWN_ENDPOINT");
+    }
+
+    /** The system refuses connections while the accept queue (50) is full, which happens on a slow machine. */
+    private static Socket connect() throws Exception {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (true) {
+            try {
+                return new Socket("127.0.0.1", FxPilotServer.port());
+            } catch (ConnectException e) {
+                if (System.nanoTime() - end > 0) {
+                    throw e;
+                }
+                Thread.sleep(10);
+            }
+        }
     }
 
     @Test
