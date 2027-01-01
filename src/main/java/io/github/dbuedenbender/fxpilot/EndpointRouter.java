@@ -98,7 +98,7 @@ final class EndpointRouter {
                     }));
                     break;
                 case "/node":
-                    sendJson(ex, 200, FxThread.query(() -> NodeInfo.info(Selectors.find(p.get("selector"), p.get("within"), p.get("nth")))));
+                    sendJson(ex, 200, FxThread.query(() -> Selectors.node(p.get("selector"), p.get("within"), p.get("nth"))));
                     break;
                 case "/matches":
                     int limit = Params.clamped(p, "limit", 20, 1, 200);
@@ -158,19 +158,12 @@ final class EndpointRouter {
                 case "/expand":
                     requirePost(ex);
                     boolean expanded = Params.bool(p, "expanded", true);
-                    boolean expandVisible = Params.bool(p, "requireVisible");
-                    boolean expandEnabled = Params.bool(p, "requireEnabled");
                     sendJson(ex, 200, Settle.apply(p, () -> FxThread.interact(() -> {
-                        Node expandNode = Selectors.find(p.get("selector"), p.get("within"), p.get("nth"));
-                        if (expandVisible && !Selectors.isBranchVisible(expandNode)) {
-                            throw new FxPilotException(409, Codes.NODE_HIDDEN,
-                                    "Node '" + p.get("selector") + "' is hidden");
-                        }
-                        if (expandEnabled && expandNode.isDisabled()) {
-                            throw new FxPilotException(409, Codes.NODE_DISABLED,
-                                    "Node '" + p.get("selector") + "' is disabled");
-                        }
-                        return Actions.setExpanded(expandNode, p.get("value"), p.get("index"), expanded);
+                        ActionTarget target = ActionTarget.of(p.get("selector"), p.get("within"), p.get("nth"),
+                                Params.bool(p, "requireVisible"), Params.bool(p, "requireEnabled"));
+                        Map<String, Object> result = Actions.setExpanded(target.node, p.get("value"), p.get("index"), expanded);
+                        target.report(result);
+                        return result;
                     })));
                     break;
                 case "/check":

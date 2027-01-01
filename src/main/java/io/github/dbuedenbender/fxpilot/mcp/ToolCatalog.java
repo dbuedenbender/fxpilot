@@ -176,6 +176,7 @@ final class ToolCatalog {
         }
         Recorder.beforeCall(a, base);
         Map<String, Object> result = invoke(name, a, base);
+        Recorder.afterCall(a, base);
         Recorder.recordStep(name, a, result);
         return result;
     }

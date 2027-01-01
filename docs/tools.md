@@ -33,7 +33,19 @@
 | `fx_robot_click`          | Real mouse click at coordinates, only needed for WebView or Canvas                 |
 | `fx_robot_drag`           | Real mouse drag between two coordinates (drag and drop, canvas)                    |
 
-Selectors: fx:id (`textField`), CSS (`#button`, `.check-box`, `ComboBox`), `id=customer.name` for a literal fx:id (also IDs containing dots; `id=customer.name@2` picks the third match), `accessible=Save` for accessible text/help, `label=Name` for a `Label` linked with `labelFor`, `ref=VBox[0]/Button[2]` for a path returned by `fx_find`/`fx_get_tree`, `uid=n17` for the handle that `fx_get_view`, `fx_get_node` and `fx_find` report (it stays valid while the node lives, also when the layout around it changes; a node that is gone gives `STALE_UID`), `tooltip=Move up` (or `tooltip*=`) for icon-only buttons, `text=Save` for an exact label match (visible nodes are preferred over hidden duplicates), `text*=Sav` for a substring, or `role=button` for a JavaFX type (`button`, `textbox`, `checkbox`, `combobox`, `list`, `table`, `tree`, `tab`, `menu`, `slider`, `spinner`, `datepicker`, `label`, `image`). `within=<selector>` limits the search to a subtree, `nth=<index>` (or `nth=last`) picks a specific match. Windows can be addressed by index or `title:<text>`. Unique `fx:id`s in the FXML files make FxPilot much more reliable; `fx_get_view` returns a compact list of visible actionable nodes with stable `ref` paths for foreign UIs.
+Selectors: fx:id (`textField`), CSS (`#button`, `.check-box`, `ComboBox`), `id=customer.name` for a literal fx:id (also IDs containing dots; `id=customer.name@2` picks the third match), `accessible=Save` for accessible text/help, `label=Name` for the field of a `Label` ([details](#fields-found-by-their-label)), `ref=VBox[0]/Button[2]` for a path returned by `fx_find`/`fx_get_tree`, `uid=n17` for the handle that `fx_get_view`, `fx_get_node` and `fx_find` report (it stays valid while the node lives, also when the layout around it changes; a node that is gone gives `STALE_UID`), `tooltip=Move up` (or `tooltip*=`) for icon-only buttons, `text=Save` for an exact label match (visible nodes are preferred over hidden duplicates), `text*=Sav` for a substring. When nothing has exactly that text, `text=` and `text*=` compare the caption on the screen, so `text=Delete all` finds a button with the text `_Delete all` (mnemonic); menu paths and accordion panes work the same way, tab titles have no mnemonics. `role=button` selects by JavaFX type (`button`, `textbox`, `checkbox`, `combobox`, `list`, `table`, `tree`, `tab`, `menu`, `slider`, `spinner`, `datepicker`, `label`, `image`). `within=<selector>` limits the search to a subtree, `nth=<index>` (or `nth=last`) picks a specific match. Windows can be addressed by index or `title:<text>`. Unique `fx:id`s in the FXML files make FxPilot much more reliable; `fx_get_view` returns a compact list of visible actionable nodes with stable `ref` paths for foreign UIs.
+
+### Fields found by their label
+
+`label=Street` first looks for a `Label` that is linked with `setLabelFor()`. The exact text wins; otherwise mnemonic markup and a colon at the end are ignored, so it also finds `_Street:`.
+
+Many FXML forms do not link their labels. When no linked label matches, FxPilot infers the field from the layout: a visible text field, combo box, choice box, date or color picker, spinner or slider in the same container as the label.
+
+- In a `GridPane` it is the field in the next column of the same row, else the one in the row below.
+- Elsewhere it is the nearest control after the label, at most 80 pixels away, else the nearest one below it, at most 24 pixels away. In right-to-left layouts "after" means to the left.
+- There is no match when another control comes first, when two fields overlap at that place, when two labels claim the same field, or when another label is linked to it.
+
+Results and actions that used an inferred field carry `"labelInferred": true` (`targetLabelInferred` for a second node), and actions add a warning. With [strict selectors](#ambiguous-selectors) FxPilot does not infer anything, so only linked labels match. A recording replaces an inferred `label=` with a stable selector such as the fx:id.
 
 ### Tool profiles
 
@@ -44,6 +56,8 @@ Every tool definition is sent with each request, and the `all` profile's 60 tool
 | `core` (default, 17 tools) | `fx_health`, `fx_list_windows`, `fx_get_view`, `fx_get_node`, `fx_find`, `fx_click`, `fx_set_text`, `fx_type`, `fx_press_key`, `fx_select`, `fx_set_value`, `fx_set_checked`, `fx_wait_for`, `fx_assert`, `fx_screenshot`, `fx_batch`, `fx_exec` |
 | `standard` (44 tools) | `core` plus `fx_get_tree`, `fx_hover`, `fx_set_expanded`, `fx_scroll`, `fx_scroll_to`, `fx_click_menu`, `fx_menu`, `fx_context_menu`, `fx_hotkey`, `fx_focus`, `fx_popup`, `fx_text`, `fx_selection`, `fx_table`, `fx_tree`, `fx_tab`, `fx_window`, `fx_wait_for_window`, `fx_screenshot_diff`, `fx_record_start`, `fx_record_stop`, `fx_record_pause`, `fx_record_resume`, `fx_record_discard`, `fx_replay`, `fx_retry`, `fx_idle` |
 | `all` (60 tools) | every tool: the robot, clipboard, canvas, WebView, chart, media, image and property tools on top of `standard` |
+
+`tools/list` has about 20,000 characters for `core`, 44,000 for `standard` and 54,000 for `all`.
 
 Set `FXPILOT_TOOLS=standard` when a session records or replays plans or works with tables, trees, menus and windows, and `FXPILOT_TOOLS=all` when it needs the extended tools. Call `fx_health` first either way: it reports the app, and a tool that the profile hides is rejected with a hint that names the setting.
 
@@ -63,7 +77,7 @@ The extended tools are experimental in 1.x: their names and arguments may still 
 | `fx_clipboard` | Read or write the system clipboard (reading counts as dangerous, it may hold other apps' data) |
 | `fx_wheel` | Real `ScrollEvent` (also for custom scroll handlers) |
 | `fx_scroll_to` | Scroll to a row/node, set ScrollPane vvalue/hvalue or ScrollBar value |
-| `fx_drag` | Synthetic node-to-node drag and drop |
+| `fx_drag` | Synthetic node-to-node drag and drop, also between two windows |
 | `fx_focus` | Move keyboard focus |
 | `fx_popup` / `fx_step` | Open/close popups; increment/decrement Slider, Spinner, DatePicker, ScrollBar |
 | `fx_text` | Clear, append, select range, caret, replace, copy/paste/cut (paste needs dangerous operations) |
@@ -127,7 +141,9 @@ fx_find(selector=".button")
 fx_assert(selector=".button", count=3)
 ```
 
-With `-Dfxpilot.strictSelectors=true` (or `FXPILOT_STRICT=true`), ambiguous actions fail instead of guessing:
+For the second node of `fx_drag` and `scrollTo` (`target`), the count is `targetMatches`, and `targetNth` picks a match.
+
+With `-Dfxpilot.strictSelectors=true` (or `FXPILOT_STRICT=true`, or the agent argument `strictSelectors=true`), ambiguous actions fail instead of guessing. This applies to every operation that changes something, including keys, drags with source and target, menus and `fx_set_expanded`; reads keep using the first match, and so does `within`:
 
 ```json
 {"error": "Selector '.button' matches 2 nodes: Button#ok \"OK\", Button#cancel \"Cancel\". Use a more specific selector, nth=<index>, or call fx_find to list them.",
@@ -144,7 +160,7 @@ Errors carry `details` that tell the agent how to continue: the candidates of an
 
 These are the places where agents most often lose track of a real application.
 
-**Modal dialogs.** An action whose handler opens a modal dialog (`showAndWait`, an `Alert`) returns `status: "pending"` with the dialog's `title`, `message`, `buttons` and `defaultButton`. Answer it first with `fx_window(action="accept")` / `"dismiss"` or a click on one of its buttons. Some applications open the dialog a moment later with `Platform.runLater`, e.g. after a validation; `settleMs` waits for that and reports it the same way:
+**Modal dialogs.** An action whose handler opens a modal dialog (`showAndWait`, an `Alert`) returns `status: "pending"` with the dialog's `title`, `message`, `buttons` and `defaultButton`. Answer it first with `fx_window(action="accept")` / `"dismiss"` or a click on one of its buttons. The answer also has an `actionId`: `fx_exec(op="actionStatus", args={actionId: "..."})` tells later whether the action is `running`, `done` or `failed` (see [Error codes](error-codes.md#error-codes)). Some applications open the dialog a moment later with `Platform.runLater`, e.g. after a validation; `settleMs` waits for that and reports it the same way. The answer comes as soon as a new modal dialog is open; without one it takes the full time, at most 10000 ms:
 
 ```
 fx_click(selector="saveButton", settleMs=500)

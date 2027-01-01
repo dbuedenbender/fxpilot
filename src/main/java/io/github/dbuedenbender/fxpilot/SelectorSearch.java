@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Node collectors and text/role/id matching used by {@link Selectors}.
@@ -53,17 +54,21 @@ final class SelectorSearch {
     }
 
     static void collectByTooltip(Node node, String needle, boolean contains, List<Node> out) {
-        if (node instanceof Control && ((Control) node).getTooltip() != null) {
-            String text = ((Control) node).getTooltip().getText();
-            if (text != null && (contains ? text.contains(needle) : text.equals(needle))) {
-                out.add(node);
-            }
+        String text = tooltipText(node);
+        if (text != null && (contains ? text.contains(needle) : text.equals(needle))) {
+            out.add(node);
         }
         if (node instanceof Parent) {
             for (Node child : ((Parent) node).getChildrenUnmodifiable()) {
                 collectByTooltip(child, needle, contains, out);
             }
         }
+    }
+
+    /** The text of the control's tooltip, or null. */
+    static String tooltipText(Node node) {
+        return node instanceof Control && ((Control) node).getTooltip() != null
+                ? ((Control) node).getTooltip().getText() : null;
     }
 
 
@@ -139,6 +144,16 @@ final class SelectorSearch {
         }
     }
 
+    /** Whether {@link #matchesRole} knows the role. Creates no node, because the toolkit may not run yet. */
+    static boolean isRole(String role) {
+        try {
+            matchesRole(null, role);
+            return true;
+        } catch (FxPilotException e) {
+            return false;
+        }
+    }
+
     static boolean matchesRole(Node node, String role) {
         switch (role.toLowerCase(Locale.ROOT)) {
             case "button": return node instanceof ButtonBase
@@ -165,11 +180,15 @@ final class SelectorSearch {
         }
     }
 
-    static void collectByText(Node node, String text, boolean contains, List<Node> out) {
+    /**
+     * Captions and typed text that match. With {@code shown}, captions are compared as JavaFX draws them, without the
+     * mnemonic markup, and typed text is left out because it has none.
+     */
+    static void collectByText(Node node, String text, boolean contains, boolean shown, List<Node> out) {
         String actual = null;
         if (node instanceof Labeled) {
-            actual = ((Labeled) node).getText();
-        } else if (node instanceof TextInputControl && !(node instanceof PasswordField)) {
+            actual = shown ? ShownText.of((Labeled) node) : ((Labeled) node).getText();
+        } else if (!shown && node instanceof TextInputControl && !(node instanceof PasswordField)) {
             // a password must not be matchable, or text= becomes a guessing oracle
             actual = ((TextInputControl) node).getText();
         }
@@ -178,7 +197,7 @@ final class SelectorSearch {
         }
         if (node instanceof Parent) {
             for (Node child : ((Parent) node).getChildrenUnmodifiable()) {
-                collectByText(child, text, contains, out);
+                collectByText(child, text, contains, shown, out);
             }
         }
     }
@@ -195,10 +214,7 @@ final class SelectorSearch {
     }
 
     static void collectByAccessible(Node node, String needle, boolean contains, List<Node> out) {
-        String text = node.getAccessibleText();
-        if (text == null || text.isEmpty()) {
-            text = node.getAccessibleHelp();
-        }
+        String text = accessibleText(node);
         String role = node.getAccessibleRole() == null ? null : node.getAccessibleRole().name();
         if ((text != null && (contains ? text.contains(needle) : text.equals(needle)))
                 || (role != null && (contains ? role.contains(needle) : role.equalsIgnoreCase(needle)))) {
@@ -211,17 +227,56 @@ final class SelectorSearch {
         }
     }
 
-    static void collectByLabel(Node node, String needle, boolean contains, List<Node> out) {
-        if (node instanceof Label) {
-            String text = ((Label) node).getText();
-            Node target = ((Label) node).getLabelFor();
-            if (target != null && text != null && (contains ? text.contains(needle) : text.equals(needle))) {
-                out.add(target);
+    /** The accessible text, or the accessible help when there is none. */
+    static String accessibleText(Node node) {
+        String text = node.getAccessibleText();
+        return text == null || text.isEmpty() ? node.getAccessibleHelp() : text;
+    }
+
+    /**
+     * The nodes a {@code label=} selector names through {@link Label#getLabelFor()}: by the exact text, else by the
+     * caption without mnemonic and colon.
+     */
+    static List<Node> linkedByLabel(List<Node> roots, String needle, boolean contains) {
+        List<Node> out = new ArrayList<>();
+        for (Node root : roots) {
+            collectLabelled(root, label -> label.getText() != null && matches(label.getText(), needle, contains), out);
+        }
+        if (out.isEmpty()) {
+            for (Node root : roots) {
+                collectLabelled(root, captioned(needle, contains), out);
             }
+        }
+        return out;
+    }
+
+    /** The fields that stand next to a matching label without a link; see {@link LabelFields}. */
+    static List<Node> inferredByLabel(List<Node> roots, String needle, boolean contains) {
+        List<Node> out = new ArrayList<>();
+        if (!needle.isBlank()) {
+            for (Node root : roots) {
+                LabelFields.collect(root, captioned(needle, contains), out);
+            }
+        }
+        return out;
+    }
+
+    private static Predicate<Label> captioned(String needle, boolean contains) {
+        return label -> LabelFields.captions(label).anyMatch(caption -> matches(caption, needle, contains));
+    }
+
+    private static boolean matches(String actual, String needle, boolean contains) {
+        return contains ? actual.contains(needle) : actual.equals(needle);
+    }
+
+    /** The nodes that the matching labels name through {@link Label#getLabelFor()}. */
+    static void collectLabelled(Node node, Predicate<Label> matching, List<Node> out) {
+        if (node instanceof Label && ((Label) node).getLabelFor() != null && matching.test((Label) node)) {
+            out.add(((Label) node).getLabelFor());
         }
         if (node instanceof Parent) {
             for (Node child : ((Parent) node).getChildrenUnmodifiable()) {
-                collectByLabel(child, needle, contains, out);
+                collectLabelled(child, matching, out);
             }
         }
     }

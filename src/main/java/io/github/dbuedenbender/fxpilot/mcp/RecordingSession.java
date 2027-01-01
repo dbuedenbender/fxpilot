@@ -444,10 +444,11 @@ final class RecordingSession {
             return "";
         }
         return ". Text typed into password fields is not stored; the plan uses ${" + String.join("}, ${", names)
-                + "} instead. Pass the values on replay (fx_replay variables or --var " + names.get(0) + "=...).";
+                + "} instead. Pass the values on replay (fx_replay variables, --var-env " + names.get(0)
+                + "=ENVIRONMENT_VARIABLE or --var-file " + names.get(0) + "=path).";
     }
 
-    /** Looks up stable selectors for the uid= selectors of a call that is about to run and may be recorded. */
+    /** Looks up stable selectors for the uid= and label= selectors of a call that is about to run and may be recorded. */
     void beforeCall(Map<String, Object> args, String base) throws InterruptedException {
         Map<String, String> target;
         synchronized (this) {
@@ -463,6 +464,33 @@ final class RecordingSession {
             if (stable != null) {
                 found.put(uid, stable);
             }
+        }
+        for (Map<String, Object> label : StableSelectors.labels(args)) {
+            found.put(StableSelectors.key(label), StableSelectors.resolveLabel(label, base));
+        }
+        synchronized (this) {
+            target.putAll(found);
+        }
+    }
+
+    /** Repeats the lookup of label= selectors whose field appeared only during the call, as after fx_wait_for. */
+    void afterCall(Map<String, Object> args, String base) throws InterruptedException {
+        List<Map<String, Object>> open = new ArrayList<>();
+        Map<String, String> target;
+        synchronized (this) {
+            if (mode != Mode.AGENT || paused) {
+                return;
+            }
+            target = stableSelectors;
+            for (Map<String, Object> label : StableSelectors.labels(args)) {
+                if (target.get(StableSelectors.key(label)) == null) {
+                    open.add(label);
+                }
+            }
+        }
+        Map<String, String> found = new LinkedHashMap<>();
+        for (Map<String, Object> label : open) {
+            found.put(StableSelectors.key(label), StableSelectors.resolveLabel(label, base));
         }
         synchronized (this) {
             target.putAll(found);
@@ -481,6 +509,17 @@ final class RecordingSession {
                         + "give the node an fx:id");
             }
         }
+        for (Map<String, Object> label : StableSelectors.labels(args)) {
+            Object selector = label.get("selector");
+            String stable = stableSelectors.get(StableSelectors.key(label));
+            if (stable != null && stable.isEmpty()) {
+                warn(tool, String.valueOf(selector), "the field of " + selector + " was inferred from its place next to the label, and no "
+                        + "stable selector was found; use setLabelFor() or give the field an fx:id");
+            } else if (stable != null && stable.startsWith("ref=")) {
+                warn(tool, stable, selector + " was replaced by a positional ref=, because its field was only inferred "
+                        + "from its place next to the label; use setLabelFor() or give the field an fx:id");
+            }
+        }
         Map<String, Object> step = new LinkedHashMap<>();
         step.put("tool", tool);
         step.put("args", StableSelectors.replace(args, stableSelectors));
@@ -497,7 +536,9 @@ final class RecordingSession {
 
     synchronized void recordStep(String tool, Map<String, Object> args, Map<String, Object> result) {
         if (mode != Mode.AGENT || recording == null || paused
-                || Boolean.TRUE.equals(result.get("isError")) || !ToolCatalog.isRecorded(tool)) {
+                || Boolean.TRUE.equals(result.get("isError")) || !ToolCatalog.isRecorded(tool)
+                // the id of a pending action is only known to this run of the application
+                || "fx_exec".equals(tool) && "actionStatus".equals(args.get("op"))) {
             return;
         }
         Map<String, Object> recorded = copyArgs(args);

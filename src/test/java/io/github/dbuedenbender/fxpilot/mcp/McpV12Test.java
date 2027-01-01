@@ -338,7 +338,23 @@ class McpV12Test {
         assertThrows(RpcError.class, () -> ToolHandlers.retryTool(Map.of("tool", "fx_retry")));
     }
 
+    @Test
+    void theStatusOfAPendingActionIsNotRecorded() throws Exception {
+        // its id exists only in this run of the application, so a replayed step could only fail
+        Recorder.startRecording(Map.of("name", "status"));
+        Recorder.recordStep("fx_exec", Map.of("op", "actionStatus", "args", Map.of("actionId", "x-1")), Results.text("{}"));
+        Recorder.recordStep("fx_exec", Map.of("op", "focus", "args", Map.of("selector", "okButton")), Results.text("{}"));
+        String json = Results.textOf(Recorder.stopRecording(Map.of()));
+        assertFalse(json.contains("actionStatus"), json);
+        assertTrue(json.contains("focus"), json);
+    }
+
     // ---- fx_exec opt-out and policy
+
+    @Test
+    void theInstructionsNameTheStatusOfAPendingActionWhileExecIsOn() {
+        assertTrue(FxPilotMcpServer.instructions().contains("fx_exec op=actionStatus"));
+    }
 
     @Test
     void execCanBeSwitchedOff() throws Exception {
@@ -349,6 +365,8 @@ class McpV12Test {
         assertTrue(Results.textOf(r).contains("FXPILOT_EXEC=false"), Results.textOf(r));
         assertNotNull(ToolCatalog.dangerousBlocked("fx_exec", Map.of()));
         assertTrue(FxPilotMcpServer.instructions().contains("fx_exec is disabled"));
+        assertFalse(FxPilotMcpServer.instructions().contains("actionStatus"));
+        assertTrue(FxPilotMcpServer.instructions().contains("failedActions"));
         ToolCatalog.configure(ToolCatalog.Profile.CORE, true);
         assertTrue(Results.textOf(ToolCatalog.callTool("fx_tab", Map.of("port", 1))).endsWith("use FXPILOT_TOOLS=all"));
         ToolCatalog.configure(ToolCatalog.Profile.ALL, true);

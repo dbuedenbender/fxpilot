@@ -33,7 +33,7 @@ final class FxThread {
     /** How long a query may take, and how long an action may wait for the FX thread to start it. Tests shorten it. */
     static volatile long queryTimeoutMs = 10_000;
     static final long ACTION_WAIT_MS = 2_000;
-    /** How long {@link #pending()} waits for the nested event loop of a modal dialog to answer. */
+    /** How long {@link #pending} waits for the nested event loop of a modal dialog to answer. */
     private static final long DIALOG_QUERY_MS = 1_000;
 
     /**
@@ -132,8 +132,7 @@ final class FxThread {
     }
 
     static boolean strictSelectors() {
-        String raw = System.getProperty("fxpilot.strictSelectors", System.getenv("FXPILOT_STRICT"));
-        return raw != null && Boolean.parseBoolean(raw.trim());
+        return EndpointSwitches.strictSelectors();
     }
 
     static <T> T query(Callable<T> task) {
@@ -192,31 +191,8 @@ final class FxThread {
         // (in particular "redacted" for PasswordFields) and a recording never stores a password in clear.
         AtomicReference<Map<String, Object>> target = new AtomicReference<>();
         Map<String, Object> result = interact(() -> {
-            List<Node> all = Selectors.findAll(selector, within);
-            boolean disambiguated = nth != null && !nth.isBlank();
-            String index = disambiguated ? nth : Selectors.inlineIdIndex(selector);
-            disambiguated = disambiguated || index != null;
-            Node node = Selectors.pickMatch(selector, all, index);
-            if (requireVisible && !Selectors.isBranchVisible(node)) {
-                throw new FxPilotException(409, Codes.NODE_HIDDEN, "Node '" + selector + "' is hidden");
-            }
-            if (requireEnabled && node.isDisabled()) {
-                throw new FxPilotException(409, Codes.NODE_DISABLED, "Node '" + selector + "' is disabled");
-            }
-            if (all.size() > 1 && !disambiguated && strictSelectors()) {
-                Map<String, Object> details = new LinkedHashMap<>();
-                details.put("selector", selector);
-                if (within != null) {
-                    details.put("within", within);
-                }
-                details.put("matches", all.size());
-                details.put("candidates", Selectors.candidates(all, 5));
-                details.put("hint", "Use a more specific selector, nth=<index>, uid=<uid of a candidate>, "
-                        + "or call fx_find to list them.");
-                throw new FxPilotException(409, Codes.NODE_AMBIGUOUS, "Selector '" + selector + "' matches "
-                        + all.size() + " nodes: " + Selectors.describe(all, 5)
-                        + ". Use a more specific selector, nth=<index>, or call fx_find to list them.", details);
-            }
+            ActionTarget resolved = ActionTarget.of(selector, within, nth, requireVisible, requireEnabled);
+            Node node = resolved.node;
             DenyList.checkDenied(selector, node);
             Map<String, Object> meta = new LinkedHashMap<>();
             meta.put("ref", Selectors.nodePath(node));
@@ -232,20 +208,12 @@ final class FxThread {
             Map<String, Object> actionResult = new LinkedHashMap<>();
             actionResult.put("status", "done");
             actionResult.put("node", NodeInfo.info(node));
-            List<String> warnings = new java.util.ArrayList<>();
-            if (all.size() > 1 && !disambiguated) {
-                actionResult.put("matches", all.size());
-                warnings.add("Selector matched " + all.size() + " nodes, used the first one. "
-                        + "Add #id, a CSS class, text= or nth=<index> to be specific, or call fx_find.");
-            }
+            resolved.report(actionResult);
             if (blocking != null) {
                 actionResult.put("blockedBy", blocking.getTitle() == null ? "" : blocking.getTitle());
-                warnings.add("The node is in a window behind the open modal dialog"
+                ActionTarget.warn(actionResult, "The node is in a window behind the open modal dialog"
                         + (blocking.getTitle() == null || blocking.getTitle().isBlank() ? "" : " '" + blocking.getTitle() + "'")
                         + "; a user cannot reach it. Answer or close the dialog first, or target a node of the dialog.");
-            }
-            if (!warnings.isEmpty()) {
-                actionResult.put("warning", String.join(" ", warnings));
             }
             return actionResult;
         });
@@ -282,12 +250,14 @@ final class FxThread {
             return running.done.join();
         }
         // the caller only sees "pending"; a failure after that would otherwise vanish
+        String id = PendingActions.INSTANCE.started();
         running.done.whenComplete((ok, error) -> {
+            PendingActions.INSTANCE.finished(id, error);
             if (error != null) {
-                System.err.println("[fxpilot] pending action failed later: " + error);
+                System.err.println("[fxpilot] pending action " + id + " failed later: " + error);
             }
         });
-        return pending();
+        return pending(id);
     }
 
     private static void awaitStart(Task<?> task) {
@@ -314,27 +284,37 @@ final class FxThread {
             Thread.currentThread().interrupt();
             throw new FxPilotException(500, Codes.INTERRUPTED, "interrupted");
         } catch (ExecutionException e) {
-            Throwable cause = e.getCause();
-            if (cause instanceof FxPilotException) {
-                throw (FxPilotException) cause;
-            }
-            if (cause instanceof NumberFormatException) {
-                // e.g. index=abc; a client error, not a failing handler
-                throw new FxPilotException(400, Codes.INVALID_NUMBER, "invalid number: " + cause.getMessage());
-            }
-            throw new FxPilotException(500, Codes.ACTION_FAILED, "Action failed: " + cause);
+            throw failure(e.getCause());
         }
     }
+
+    /** The error an action reports for an exception of its work. */
+    static FxPilotException failure(Throwable cause) {
+        if (cause instanceof FxPilotException) {
+            return (FxPilotException) cause;
+        }
+        if (cause instanceof NumberFormatException) {
+            // e.g. index=abc; a client error, not a failing handler
+            return new FxPilotException(400, Codes.INVALID_NUMBER, "invalid number: " + cause.getMessage());
+        }
+        return new FxPilotException(500, Codes.ACTION_FAILED, "Action failed: " + cause);
+    }
+
+    /** Names no tool for actionStatus: the MCP server may run without fx_exec, and other clients have no tools. */
+    private static final String OUTCOME_HINT = "Whether the action succeeds is known only when its handler returns: "
+            + "fx_health lists it by actionId under failedActions if it failed, and the operation actionStatus reports "
+            + "running, done or failed even while the FX thread is busy.";
 
     /**
      * The answer for an action that has not returned. A modal dialog opened with {@code showAndWait} runs a nested
      * event loop, so its title, text and buttons can still be read; they go into the answer, so the agent sees the
      * dialog (often an error or a confirmation) before it sends the next action.
      */
-    static Map<String, Object> pending() {
+    private static Map<String, Object> pending(String actionId) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("status", "pending");
         result.put("started", true);
+        result.put("actionId", actionId);
         List<Map<String, Object>> dialogs = null;
         try {
             dialogs = query(() -> Dialogs.modalDialogs(Set.of()), DIALOG_QUERY_MS);
@@ -345,11 +325,11 @@ final class FxThread {
             result.put("pendingReason", "modal-dialog");
             result.put("dialogs", dialogs);
             result.put("hint", "The action opened a modal dialog and waits for it. Read the dialog and answer it "
-                    + "(fx_window action=accept|dismiss or click one of its buttons) before any other action.");
+                    + "(fx_window action=accept|dismiss or click one of its buttons) before any other action. " + OUTCOME_HINT);
         } else {
             result.put("pendingReason", "handler");
             result.put("hint", "The FX thread is still busy, probably a modal dialog or a long-running handler. "
-                    + "Call fx_list_windows or fx_screenshot to see what is open.");
+                    + "Call fx_list_windows or fx_screenshot to see what is open. " + OUTCOME_HINT);
         }
         return result;
     }

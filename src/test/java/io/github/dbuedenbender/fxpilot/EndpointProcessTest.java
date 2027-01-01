@@ -35,6 +35,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -73,6 +74,11 @@ class EndpointProcessTest {
                     FxPilotServer.start(0, "auto");
                     System.out.println(FxPilotServer.port() + " " + Files.exists(TokenFile.path(FxPilotServer.port())));
                     break;
+                case "switches":
+                    FxPilotServer.start(0, "none");
+                    System.out.println(FxPilotServer.isRunning() ? "started " + EndpointSwitches.read() : "not started");
+                    System.exit(0);
+                    break;
                 case "toolkit":
                     FxPilotServer.start(0, "none");
                     HttpResponse<String> r = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
@@ -93,6 +99,10 @@ class EndpointProcessTest {
     }
 
     private BufferedReader start(String... args) throws Exception {
+        return start(Map.of(), args);
+    }
+
+    private BufferedReader start(Map<String, String> environment, String... args) throws Exception {
         List<String> command = new ArrayList<>(List.of(
                 System.getProperty("java.home") + File.separator + "bin" + File.separator + "java"));
         String unixTmp = System.getProperty("jdk.net.unixdomain.tmpdir");
@@ -104,6 +114,7 @@ class EndpointProcessTest {
         command.addAll(List.of(args));
         ProcessBuilder pb = new ProcessBuilder(command);
         pb.environment().keySet().removeIf(k -> k.startsWith("FXPILOT_"));
+        pb.environment().putAll(environment);
         pb.redirectError(ProcessBuilder.Redirect.DISCARD);
         child = pb.start();
         return new BufferedReader(new InputStreamReader(child.getInputStream(), StandardCharsets.UTF_8));
@@ -116,6 +127,19 @@ class EndpointProcessTest {
         assertTrue(child.waitFor(30, TimeUnit.SECONDS), "the endpoint keeps the JVM alive");
         assertEquals(0, child.exitValue());
         assertFalse(Files.exists(dir.resolve(answer[0] + ".token")));
+    }
+
+    @Test
+    void theEnvironmentSetsTheSwitches() throws Exception {
+        assertEquals("started readonly=true dangerous=false strictSelectors=true", start(Map.of("FXPILOT_READONLY", "True",
+                "FXPILOT_DANGEROUS", " false ", "FXPILOT_STRICT", "TRUE"), "switches").readLine());
+    }
+
+    @Test
+    void anInvalidEnvironmentVariableKeepsTheEndpointFromStarting() throws Exception {
+        for (String name : List.of("FXPILOT_READONLY", "FXPILOT_DANGEROUS", "FXPILOT_STRICT")) {
+            assertEquals("not started", start(Map.of(name, "yes"), "switches").readLine(), name);
+        }
     }
 
     @Test

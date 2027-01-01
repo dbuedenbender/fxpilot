@@ -88,6 +88,15 @@ class LauncherBehaviourTest {
         assertNotEquals(0, runSh(Map.of()).exitCode);
     }
 
+    @Test
+    void shPrintsThePathOfTheVerifiedJarWithoutStartingIt() throws Exception {
+        Path jar = shCache("tampered");
+        Scripts.Result result = runSh(Map.of("FXPILOT_SHA256", Scripts.sha256(GOOD)), "--print-jar");
+        assertEquals(0, result.exitCode, result.err);
+        assertEquals(jar.toString().replace('\\', '/'), result.out.trim());
+        assertEquals(GOOD, Files.readString(jar));
+    }
+
     private Path shCache(String cached) throws Exception {
         assumeTrue(Scripts.available("sh"), "sh is not on the PATH");
         Path bin = Files.createDirectories(dir.resolve("bin"));
@@ -106,7 +115,7 @@ class LauncherBehaviourTest {
         assertTrue(file.toFile().setExecutable(true));
     }
 
-    private Scripts.Result runSh(Map<String, String> extra) throws Exception {
+    private Scripts.Result runSh(Map<String, String> extra, String... arguments) throws Exception {
         Map<String, String> env = new HashMap<>(extra);
         String base = dir.toString().replace('\\', '/');
         env.put("STUB", base);
@@ -115,7 +124,8 @@ class LauncherBehaviourTest {
         env.put("FXPILOT_JAVA", base + "/bin/java-stub");
         String path = System.getenv().keySet().stream().filter("PATH"::equalsIgnoreCase).findFirst().orElse("PATH");
         env.put(path, dir.resolve("bin") + File.pathSeparator + System.getenv(path));
-        return Scripts.run(HERE, env, "sh", "scripts/fxpilot-mcp.sh");
+        return Scripts.run(HERE, env, Stream.concat(Stream.of("sh", "scripts/fxpilot-mcp.sh"), Stream.of(arguments))
+                .toArray(String[]::new));
     }
 
     // --- fxpilot-mcp.cmd and fxpilot-jar.ps1

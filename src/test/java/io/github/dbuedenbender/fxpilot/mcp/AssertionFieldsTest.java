@@ -51,6 +51,16 @@ class AssertionFieldsTest {
         return ToolCatalog.callTool(tool, args);
     }
 
+    @Test
+    void argumentsForActionsStayLegalInAPlan() throws Exception {
+        try (FakeEndpoint app = endpoint(NODE)) {
+            for (String tool : new String[]{"fx_assert", "fx_wait_for"}) {
+                assertPasses(true, tool, app, Map.of("text", "Saved", "settleMs", 5, "requireVisible", true,
+                        "requireEnabled", true));
+            }
+        }
+    }
+
     private static void assertPasses(boolean expected, String tool, FakeEndpoint app, Map<String, Object> checks)
             throws Exception {
         Map<String, Object> r = run(tool, app, checks);

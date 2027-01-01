@@ -16,9 +16,7 @@
 package io.github.dbuedenbender.fxpilot;
 
 import javafx.event.Event;
-import javafx.geometry.Bounds;
 import javafx.geometry.Orientation;
-import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
@@ -97,16 +95,36 @@ final class Actions {
                 throw new FxPilotException(400, Codes.INVALID_VALUE, "text for type is longer than " + MAX_TYPED
                         + " characters; use setText");
             }
+            checkInput(t, text, commit);
             t.requestFocus();
             t.clear();
             type(node, text, commit);
             return;
         }
+        checkInput(t, "", commit);
         t.requestFocus();
         t.setText(text);
         t.positionCaret(text.length());
         Event.fireEvent(t, key(KeyEvent.KEY_RELEASED, KeyCode.END, ""));
         commit(t, commit);
+    }
+
+    /**
+     * Runs the deny checks of the typed characters and of the commit key before the field changes, so a rejected
+     * input leaves it as it was. {@link #pressOn} checks the key again, because the application's listeners can
+     * change what it triggers (e.g. the default button) while the text goes in.
+     */
+    private static void checkInput(TextInputControl t, String typed, Commit commit) {
+        DenyList.checkTyped(t, typed);
+        if (commit == Commit.ENTER) {
+            checkKey(t, KeyCode.ENTER);
+        } else if (commit == Commit.TAB || commit == Commit.FOCUS) {
+            checkKey(t, KeyCode.TAB); // FOCUS falls back to TAB when the field keeps the focus
+        }
+    }
+
+    private static void checkKey(Node target, KeyCode code) {
+        DenyList.checkKey(target, code, false, false, false, false);
     }
 
     static void commit(TextInputControl t, Commit commit) {
@@ -135,7 +153,7 @@ final class Actions {
     }
 
     private static void pressOn(Node target, KeyCode code) {
-        DenyList.checkKey(target, code, false, false, false, false);
+        checkKey(target, code);
         Event.fireEvent(target, key(KeyEvent.KEY_PRESSED, code, ""));
         Event.fireEvent(target, key(KeyEvent.KEY_RELEASED, code, ""));
     }
@@ -167,7 +185,7 @@ final class Actions {
                     + " characters; use setText");
         }
         TextInputControl t = textInput(node);
-        DenyList.checkTyped(t, text);
+        checkInput(t, text, commit);
         t.requestFocus();
         t.positionCaret(t.getLength()); // getText() may be null
         for (int i = 0; i < text.length(); ) {
@@ -300,12 +318,11 @@ final class Actions {
 
     /** Fires MOUSE_ENTERED/MOUSE_MOVED so hover handlers and CSS :hover styling run. */
     static void hover(Node node) {
-        Bounds b = node.localToScene(node.getBoundsInLocal());
-        Point2D screen = node.localToScreen(b.getWidth() / 2, b.getHeight() / 2);
-        double x = b.getMinX() + b.getWidth() / 2;
-        double y = b.getMinY() + b.getHeight() / 2;
-        double sx = screen != null ? screen.getX() : x;
-        double sy = screen != null ? screen.getY() : y;
+        NodeCenter center = NodeCenter.of(node);
+        double x = center.scene.getX();
+        double y = center.scene.getY();
+        double sx = center.screen.getX();
+        double sy = center.screen.getY();
         Event.fireEvent(node, mouse(MouseEvent.MOUSE_ENTERED, x, y, sx, sy, false, 1));
         Event.fireEvent(node, mouse(MouseEvent.MOUSE_MOVED, x, y, sx, sy, false, 1));
     }

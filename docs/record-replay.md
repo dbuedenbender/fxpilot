@@ -26,7 +26,7 @@ Or as an MCP tool: `fx_replay(file="fxpilot/checkout.json")`.
 |---|---|
 | 0 | Every step passed (or `--dry-run`, `--list-steps` or `--help` succeeded) |
 | 1 | A step failed, or the plan cannot run: unreadable file, no steps, unsupported `planVersion`, missing variable, or an unknown or disabled tool in `--dry-run` |
-| 2 | Wrong command line (unknown option, missing value) or a malformed plan |
+| 2 | Wrong command line (unknown option, missing value), `--var-env` or `--var-file` without a value to read, an invalid [safety switch](configuration.md#safety-switches) or a malformed plan |
 
 An unknown first argument such as `--reply` prints the usage and exits with 2 instead of starting the MCP server. `--help` lists all options.
 
@@ -36,7 +36,18 @@ Replay supports variables and CI-friendly reporting:
 java -jar fxpilot.jar --replay fxpilot\checkout.json --var customer="Sample Inc." --retry 3 --screenshot-on-failure --report fxpilot\replay.xml
 ```
 
-`--var key=value` replaces `${key}` in step arguments (once: a value that contains `${other}` is typed as it is), `--screenshot-on-failure` writes `fxpilot/failure-step-N.png`, and `--report` writes a JUnit XML file, also when the plan cannot run, e.g. because a variable is missing.
+`--var key=value` replaces `${key}` in step arguments (once: a value that contains `${other}` is typed as it is), `--screenshot-on-failure` writes `fxpilot/failure-step-N.png`, and `--report` writes a JUnit XML file, also when the plan cannot run, e.g. because a variable is missing. The report has one testcase per step with its time in seconds. Steps that did not run because an earlier one failed are listed as skipped. A character that XML does not allow appears as `\u0001`.
+
+Pass passwords and other secrets with one of these options (new in 1.4), because other users of the machine can read `--var` in the process list and the shell keeps it in its history:
+
+```bat
+java -jar fxpilot.jar --replay fxpilot\login.json --var-env password=APP_PASSWORD
+java -jar fxpilot.jar --replay fxpilot\login.json --var-file password=C:\secrets\app-password.txt
+```
+
+`--var-env key=NAME` reads the environment variable `NAME`. `--var-file key=path` reads a UTF-8 file and removes one line end at its end (and a byte order mark at its start). A variable that is not set, a file that cannot be read and an empty value end the run with exit code 2 before the first step. The message names the key only, not what follows the `=`.
+
+The output, the result of `fx_replay` and the JUnit report show `${password}` in place of the value of every variable that the plan lists under `secrets` or that came from `--var-env` or `--var-file`. This includes the JSON, XML and URL encoded value, a value without its line breaks, and the start of a value that was cut off with `...`. Any other form that the application makes of the value is not recognised. A very short secret is replaced inside other words too, which can make a message hard to read. `--screenshot-on-failure` saves the window as it is, with everything visible in it.
 
 `--retry` repeats a failing step. Checks, reads and `fx_screenshot_diff` are repeated after every error. A step that changes the UI is repeated only after an error that shows it did not start (`NODE_NOT_FOUND`, `NODE_DISABLED`, `ACTION_NOT_STARTED`, app not reachable, ...), the same rule as `fx_retry`, so a click that failed half-way does not fire twice.
 
@@ -44,7 +55,7 @@ A replay never creates or overwrites the baselines of `fx_screenshot_diff`: a mi
 
 `fx_assert` and `fx_wait_for` reject arguments they do not know, so a misspelled check fails instead of passing unchecked. `timeoutMs`, `sensitive`, `comment`, `description` and `note` are accepted without effect where a tool does not use them. `visible` means visible in the scene: a node in a hidden parent is not visible.
 
-Text entered into a `PasswordField` with `fx_set_text`, `fx_type`, `fx_text` or `fx_exec` is not written to the plan. The recording stores `${<fx:id>}` instead (`${password}` if the field has no usable id, `${password2}` for a second, different text) and lists these names under `secrets`. Secrets in ordinary text fields (a PIN, an API key) are marked by the caller: `fx_set_text(selector="pin", text="4711", sensitive=true)` records `${password}` the same way. A replay without all of them fails before the first step: pass them with `--var password=...` or `fx_replay(variables={"password": "..."})`. The same holds for every other `${name}` in the plan, so a forgotten `--var` never types a literal placeholder into the application.
+Text entered into a `PasswordField` with `fx_set_text`, `fx_type`, `fx_text` or `fx_exec` is not written to the plan. The recording stores `${<fx:id>}` instead (`${password}` if the field has no usable id, `${password2}` for a second, different text) and lists these names under `secrets`. Secrets in ordinary text fields (a PIN, an API key) are marked by the caller: `fx_set_text(selector="pin", text="4711", sensitive=true)` records `${password}` the same way. A replay without all of them fails before the first step: pass them with `--var-env password=APP_PASSWORD`, `--var-file password=path` or `fx_replay(variables={"password": "..."})`. The same holds for every other `${name}` in the plan, so a forgotten `--var` never types a literal placeholder into the application.
 
 `fx_record_stop` also replaces the known secret values in the other steps, for example in an `fx_assert` that checks the text. An argument that equals a secret is always replaced. Inside a longer text, a secret of six or more characters is replaced anywhere, one of four or five characters only as a whole word, and a shorter one not at all. `fx:id` and CSS selectors, column, key and file names are left alone. A value that the application transforms, or that was typed in several parts, is not recognised: check a plan before you commit it.
 
@@ -75,7 +86,7 @@ What is recorded (verified selectors are resolved at record time, not replayed b
 - `Canvas` clicks record local canvas coordinates (`fx_canvas(action="click", x=..., y=...)`). `WebView` clicks hit-test the DOM at the click point in JavaScript and record a semantic `fx_web(action="click", css="<unique selector>")`; when no semantic selector can be produced, a relative viewport-coordinate `fx_web(action="execute")` fallback is written and listed under `warnings`. No absolute screen coordinates are stored.
 - Node-to-node drags use `fx_drag` with resolved source and target selectors. Canvas, WebView and internal (same-node) drags use `fx_robot_drag` with scene coordinates relative to the window and a `warnings` entry noting that coordinate-based replay is layout/DPI-sensitive best effort. Deny-list checks apply to drag sources and targets as well.
 
-Selector priority: an `fx:id` (`id` for simple lowercase ids, `id=<fx:id>` for literal ids, `id=<id>@<n>` for duplicate ids, with the index verified) first, then `accessible=`, `label=` (from `Label.labelFor`), `text=`, `tooltip=`, `role=` (only when unambiguous), and finally a positional `ref=` path. The chosen selector is resolved back to the exact node before it is written; `uid=` handles are per-JVM and never recorded. Anything that still cannot be mapped is skipped and reported instead of writing a broken step.
+Selector priority: an `fx:id` (`id` for simple lowercase ids, `id=<fx:id>` for literal ids, `id=<id>@<n>` for duplicate ids, with the index verified) first, then `accessible=`, `label=` (only from `Label.labelFor`, never from an [inferred](tools.md#fields-found-by-their-label) field), `text=`, `tooltip=`, `role=` (only when unambiguous), and finally a positional `ref=` path. The chosen selector is resolved back to the exact node before it is written; `uid=` handles are per-JVM and never recorded. Anything that still cannot be mapped is skipped and reported instead of writing a broken step.
 
 Secrets: `PasswordField` text is always replaced by a `${variable}` (the field's `fx:id` when usable, else `password`, `password2`, ...; the same field and text reuse the same variable) and listed under `secrets`. Ordinary text inputs can be marked as sensitive with `node.getProperties().put("fxpilot.sensitive", true)`, the style class `fxpilot-sensitive` (on the field or an ancestor), or an `fx:id` containing `password`, `secret`, `token`, `passwd` or `credential` (or starting/ending with `pin`); they get the same `${password...}` redaction and `sensitive=true` in the step. Clear secret text never appears in the plan, skipped report, warnings or error message. As with agent recordings, replay requires all listed variables before the first step.
 

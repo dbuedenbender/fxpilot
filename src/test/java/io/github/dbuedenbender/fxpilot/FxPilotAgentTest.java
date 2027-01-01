@@ -23,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.file.Path;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -47,6 +48,7 @@ class FxPilotAgentTest {
         FxPilotServer.stop();
         System.clearProperty("fxpilot.tokenDir");
         System.clearProperty("fxpilot.port");
+        EndpointSwitches.agentArguments(Map.of());
     }
 
     @Test
@@ -64,8 +66,17 @@ class FxPilotAgentTest {
     }
 
     @Test
-    void ignoresUnknownArgumentsAndABlankPort() {
-        FxPilotAgent.premain("unknown,also=ignored,port= ", null);
+    void doesNotStartWithABlankPort() {
+        FxPilotAgent.premain("port= ", null);
+        assertFalse(FxPilotServer.isRunning());
+    }
+
+    /** These used to be ignored, and with them locks such as readonly=true. */
+    @Test
+    void unknownArgumentsPreventTheStart() {
+        FxPilotAgent.premain("unknown,port=0,token=secret", null);
+        assertFalse(FxPilotServer.isRunning());
+        FxPilotAgent.premain("also=ignored,port=0,token=secret", null);
         assertFalse(FxPilotServer.isRunning());
     }
 

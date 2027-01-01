@@ -15,6 +15,7 @@
  */
 package io.github.dbuedenbender.fxpilot.mcp;
 
+import io.github.dbuedenbender.fxpilot.internal.Json;
 import io.github.dbuedenbender.fxpilot.mcp.ToolCatalog.Entry;
 import io.github.dbuedenbender.fxpilot.mcp.ToolCatalog.Kind;
 import io.github.dbuedenbender.fxpilot.mcp.ToolCatalog.Profile;
@@ -151,6 +152,54 @@ class ToolCatalogTest {
         assertEquals(44, listedNames().size(), "FXPILOT_TOOLS=standard");
         ToolCatalog.configure(ToolCatalog.parseProfile("all"), true);
         assertEquals(60, listedNames().size(), "FXPILOT_TOOLS=all");
+    }
+
+    /**
+     * Every client pays for tools/list in each session. Before the texts were shortened for 1.4 the lists had
+     * 25702, 56789 and 66752 characters; standard stays at least 20 % below that. Measured with ", " and ": "
+     * as separators, like json.dumps of Python.
+     */
+    @Test
+    void theToolListStaysSmall() {
+        assertListedSize(Profile.CORE, 20_700);
+        assertListedSize(Profile.STANDARD, 45_430);
+        assertListedSize(Profile.ALL, 55_100);
+    }
+
+    private static void assertListedSize(Profile profile, int limit) {
+        ToolCatalog.configure(profile, true);
+        int size = jsonLength(ToolCatalog.list());
+        assertTrue(size <= limit, profile + " lists " + size + " characters, more than " + limit);
+    }
+
+    private static int jsonLength(Object value) {
+        if (value instanceof Map) {
+            int size = 2 * Math.max(1, ((Map<?, ?>) value).size());
+            for (Map.Entry<?, ?> e : ((Map<?, ?>) value).entrySet()) {
+                size += jsonLength(e.getKey()) + 2 + jsonLength(e.getValue());
+            }
+            return size;
+        }
+        if (value instanceof List) {
+            int size = 2 * Math.max(1, ((List<?>) value).size());
+            for (Object item : (List<?>) value) {
+                size += jsonLength(item);
+            }
+            return size;
+        }
+        return Json.write(value).length();
+    }
+
+    @Test
+    void onlyActionsOfferTheArgumentsThatReadsIgnore() {
+        for (Entry e : ToolCatalog.entries()) {
+            Map<?, ?> properties = (Map<?, ?>) ((Map<?, ?>) e.definition.get("inputSchema")).get("properties");
+            for (String name : List.of("settleMs", "requireVisible", "requireEnabled")) {
+                assertFalse(e.kind != Kind.WRITE && properties.containsKey(name), e.name + " offers " + name);
+            }
+        }
+        assertTrue(((Map<?, ?>) ((Map<?, ?>) ToolCatalog.entry("fx_click").definition.get("inputSchema"))
+                .get("properties")).keySet().containsAll(Set.of("settleMs", "requireVisible", "requireEnabled")));
     }
 
     @Test

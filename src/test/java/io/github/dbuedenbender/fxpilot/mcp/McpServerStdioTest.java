@@ -17,6 +17,9 @@ package io.github.dbuedenbender.fxpilot.mcp;
 
 import io.github.dbuedenbender.fxpilot.internal.Json;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
@@ -175,6 +178,49 @@ class McpServerStdioTest {
         assertTrue(p.waitFor(10, TimeUnit.SECONDS));
         assertEquals(2, p.exitValue());
         assertTrue(stderr.contains("Usage: java -jar fxpilot.jar --replay"), stderr);
+    }
+
+    /** Runs the server with one environment variable; stdin is at EOF, so a server that starts ends at once with 0. */
+    private static String[] runWith(String name, String value, String... args) throws Exception {
+        ProcessBuilder pb = server();
+        pb.environment().keySet().removeAll(List.of("FXPILOT_DANGEROUS", "FXPILOT_EXEC", "FXPILOT_ALLOW_UNVERIFIED"));
+        pb.environment().put(name, value);
+        pb.command().addAll(List.of(args));
+        pb.redirectError(ProcessBuilder.Redirect.PIPE);
+        Process p = pb.start();
+        p.getOutputStream().close();
+        // one after the other is safe: these runs print far less than a pipe buffer to stderr
+        String stdout = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        String stderr = new String(p.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertTrue(p.waitFor(30, TimeUnit.SECONDS));
+        return new String[]{String.valueOf(p.exitValue()), stdout, stderr};
+    }
+
+    @ParameterizedTest
+    @CsvSource({"FXPILOT_DANGEROUS, no", "FXPILOT_DANGEROUS, 0", "FXPILOT_EXEC, no", "FXPILOT_EXEC, off",
+            "FXPILOT_ALLOW_UNVERIFIED, yes"})
+    void anInvalidSafetySwitchEndsTheServer(String name, String value) throws Exception {
+        String[] server = runWith(name, value);
+        assertEquals("2", server[0], server[2]);
+        assertEquals("", server[1], "stdout belongs to JSON-RPC");
+        assertTrue(server[2].contains(name + "=" + value), server[2]);
+
+        String[] replay = runWith(name, value, "--replay", "no-such-plan.json");
+        assertEquals("2", replay[0], replay[2]);
+        assertTrue(replay[2].contains(name + "=" + value), replay[2]);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  ", " False ", "TRUE"})
+    void blankAndMixedCaseSwitchesAreValid(String value) throws Exception {
+        String[] server = runWith("FXPILOT_DANGEROUS", value);
+        assertEquals("0", server[0], server[2]);
+    }
+
+    @Test
+    void helpWorksWithAnInvalidSwitch() throws Exception {
+        assertEquals("0", runWith("FXPILOT_EXEC", "no", "--help")[0]);
+        assertEquals("0", runWith("FXPILOT_EXEC", "no", "--replay", "--help")[0]);
     }
 
     private static ProcessBuilder server() {

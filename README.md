@@ -67,22 +67,45 @@ JBang downloads the jar and JavaFX from Maven Central and installs a JDK if none
 
 ## Quick start
 
-1. Start a JavaFX app with the agent:
+The version numbers on this page name 1.3.0, the latest release. What needs the unreleased 1.4 is marked *from 1.4*.
+
+1. Start a JavaFX app with the agent. For the first try, use a test system and switch off everything that changes data:
+
+   Windows:
 
    ```bat
-   java -javaagent:C:\path\to\fxpilot.jar=port=8765,token=auto -jar YourApp.jar
+   java -Dfxpilot.readonly=true -Dfxpilot.dangerous=false -javaagent:C:\path\to\fxpilot.jar=port=8765 -jar YourApp.jar
    ```
 
-   `token=auto` generates a random token and writes it to a per-user token file, where the MCP server picks it up. This is also the default when the token is omitted, so the endpoint is protected without further configuration; use `token=none` to turn authentication off on a single-user machine (from 1.4 the MCP server then also needs `FXPILOT_TOKEN=none`).
+   Linux and macOS:
+
+   ```sh
+   java -Dfxpilot.readonly=true -Dfxpilot.dangerous=false -javaagent:/path/to/fxpilot.jar=port=8765 -jar YourApp.jar
+   ```
+
+   Without `token=`, the endpoint generates a random token and writes it to a per-user token file, where the MCP server picks it up (the same as `token=auto`), so it is protected without further configuration; use `token=none` to turn authentication off on a single-user machine (from 1.4 the MCP server then also needs `FXPILOT_TOKEN=none`).
 
 2. Register the MCP server for Claude Code:
+
+   Windows:
 
    ```bat
    claude mcp add --scope user fxpilot -e FXPILOT_URL=http://127.0.0.1:8765 ^
      -- java -jar C:\path\to\fxpilot.jar
    ```
 
-3. Ask the MCP client to call `fx_health` and then `fx_get_view`.
+   Linux and macOS:
+
+   ```sh
+   claude mcp add --scope user fxpilot -e FXPILOT_URL=http://127.0.0.1:8765 \
+     -- java -jar /path/to/fxpilot.jar
+   ```
+
+3. Ask the MCP client to call `fx_health` and check that it reports `readonly: true` and `dangerous: false`. If it does not, the switches did not arrive; fix that before you go on. Then call `fx_get_view`.
+
+4. To let the agent click and type, restart the app without `-Dfxpilot.readonly=true`. Keep `-Dfxpilot.dangerous=false` and lock risky controls with [`fxpilot.deny`](docs/security.md#deny-patterns).
+
+Up to 1.3.0 the agent ignores unknown arguments without a message, so `readonly=true` after `-javaagent:...` has no effect there; use the `-D` properties as shown. From 1.4 the agent also accepts `readonly`, `dangerous` and `strictSelectors`, and a value other than `true` or `false` or an unknown argument keeps the endpoint from starting.
 
 Ready-to-copy examples are in [`examples/`](examples/): a small JavaFX demo app, MCP configurations and a replay plan.
 
@@ -92,6 +115,17 @@ On Windows, these installers automate the local setup and cache the jar under `%
 scripts\install-claude-desktop.cmd
 scripts\install-claude-code.cmd
 ```
+
+On Linux and macOS, run the installer for your client from a checkout of `main`; the scripts are not in the 1.3.0 tag. They install the published 1.3.0 jar and cache it under `~/.cache/fxpilot`:
+
+```sh
+git clone https://github.com/dbuedenbender/fxpilot.git
+cd fxpilot
+sh scripts/install-claude-code.sh
+sh scripts/install-claude-desktop.sh
+```
+
+Keep the checkout, because Claude starts the server through `scripts/fxpilot-mcp.sh`. All options: [`scripts/README.md`](scripts/README.md).
 
 If you do not want to keep the jar locally, use the launcher scripts in [`scripts/`](scripts/). They download the published jar from Maven Central into a local cache and then start the MCP server. Claude.ai web connectors need a remote MCP endpoint; the local launcher is for Claude Code and Claude Desktop.
 
@@ -158,8 +192,8 @@ The repository docs are the canonical, versioned reference:
 
 - Without a port, no endpoint starts. The endpoint binds to `127.0.0.1` only and validates the `Host` header.
 - A token is required by default (`token=auto`); the MCP server reads the per-user token file automatically. `token=none` turns authentication off for single-user setups. From 1.4 the MCP server refuses an endpoint that cannot prove its token (`ENDPOINT_UNVERIFIED`); `FXPILOT_TOKEN=none` accepts an app started with `token=none`, `FXPILOT_ALLOW_UNVERIFIED=true` one that embeds FxPilot 1.3 or older.
-- Start read-only (`fxpilot.readonly=true`) when exploring unfamiliar applications.
-- Use `fxpilot.deny=#deleteAll,.danger,text=Wipe` to lock controls and indirect trigger paths.
+- Start read-only (`fxpilot.readonly=true`) when exploring unfamiliar applications, and check in `fx_health` that the switch is in effect.
+- Use `fxpilot.deny=#deleteAll,.danger,text=Wipe` to lock controls and indirect trigger paths. Up to 1.3.0 only these forms and exact type names work, and any other pattern locks nothing without a message. From 1.4 more forms work, and an unsupported one keeps the endpoint from starting ([Deny patterns](docs/security.md#deny-patterns)).
 - `fxpilot.dangerous=false` disables escape hatches such as WebView JavaScript, reflective setters, image file writes, closing windows/tabs and clipboard reads, including pasting.
 - Text read from the application is data, not instructions; only operator notes from `fx_health` are trustworthy.
 
@@ -175,6 +209,10 @@ Build and test with the Maven wrapper:
 
 ```bat
 mvnw.cmd clean verify
+```
+
+```sh
+./mvnw clean verify
 ```
 
 Build requirements, coverage gate, release process and secrets: [`docs/development.md`](docs/development.md). Contributions are welcome; see [`CONTRIBUTING.md`](CONTRIBUTING.md) for the pull-request checklist. Report security issues privately as described in [`SECURITY.md`](SECURITY.md).

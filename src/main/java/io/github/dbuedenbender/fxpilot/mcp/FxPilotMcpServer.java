@@ -38,7 +38,7 @@ import java.util.function.Consumer;
  * <p>Environment: FXPILOT_URL (default http://127.0.0.1:8765), FXPILOT_TOKEN (optional; without it the
  * token file of an endpoint started with {@code token=auto} is used), FXPILOT_TOOLS
  * ({@code core|standard|all}; unset lists core and keeps standard tools callable) and FXPILOT_DANGEROUS ({@code false} hides fx_web, fx_property
- * and fx_image). Every tool also accepts an optional "port" argument to address another app on 127.0.0.1.
+ * and fx_image). A safety switch that is neither true nor false ends the server with exit code 2. Every tool also accepts an optional "port" argument to address another app on 127.0.0.1.
  */
 public final class FxPilotMcpServer {
 
@@ -54,6 +54,11 @@ public final class FxPilotMcpServer {
     public static void main(String[] args) throws Exception {
         if (args.length > 0) {
             System.exit(ReplayCli.main(args));
+        }
+        String invalid = ToolPolicy.invalidSetting();
+        if (invalid != null) {
+            System.err.println("[fxpilot] " + invalid);
+            System.exit(2);
         }
         PrintStream out = new PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true, "UTF-8");
         System.setOut(System.err);

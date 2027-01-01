@@ -59,7 +59,7 @@ final class Operations {
         write("clipboardSet", InputOps::clipboardSet);
         write("click", InputOps::click);
         write("wheel", InputOps::wheel);
-        write("scrollTo", p -> action(p, n -> InputOps.scrollTo(n, p)));
+        write("scrollTo", InputOps::scrollTo);
         write("drag", InputOps::drag);
         write("focus", p -> action(p, Node::requestFocus));
         write("popup", p -> action(p, n -> InputOps.popup(n, p)));
@@ -111,6 +111,8 @@ final class Operations {
         dangerous("image", ContentOps::imageAction);
         read("tooltip", ContentOps::tooltip);
         read("idle", p -> FxThread.idle());
+        // must not use the FX thread: it is busy while a pending action runs
+        read("actionStatus", p -> PendingActions.INSTANCE.status(req(p, "actionId")));
     }
 
     private Operations() {

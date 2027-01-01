@@ -73,7 +73,7 @@ cell by its text, then select the "Sample" tab:
 - The confirmation dialog ("You do want dialogs right?") has OK and Cancel, the text input dialog ("Name Check") a
   `TextField within=DialogPane`.
 - The login dialog closed on Login with the user `pilot` and the test password. Plans store the password as
-  `${password}` and need `--var password=...`.
+  `${password}` and need `--var-env password=NAME`.
 - The wizard is a dialog whose pages are anonymous subclasses of `WizardPane`; `within=WizardPane` finds them with
   FxPilot 1.2.0 and later. Its finish button is `"Finish "` with a trailing space, and selectors are trimmed, so
   `text=Finish ` does not match. Use `text*=Finish` or `fx_window action=accept`.
@@ -100,8 +100,8 @@ cell by its text, then select the "Sample" tab:
 ## Plans
 
 `plans/` holds nine plans, all passing three times in a row: `navigation`, `toggle-switch`, `checked`,
-`list-selection`, `textfields` (needs `--var password=...`), `tableview2`, `dialogs`, `login` (needs
-`--var password=...`), `wizard`.
+`list-selection`, `textfields` (needs `--var-env password=NAME`), `tableview2`, `dialogs`, `login` (needs
+`--var-env password=NAME`), `wizard`.
 
 `testControlsFX.bat` runs all of them against a fresh instance: it checks that the replay java can run FxPilot
 (dry run), starts the sampler with actions enabled, waits for the main window, replays every plan, prints passed

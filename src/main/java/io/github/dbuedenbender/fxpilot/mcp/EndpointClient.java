@@ -15,6 +15,7 @@
  */
 package io.github.dbuedenbender.fxpilot.mcp;
 
+import io.github.dbuedenbender.fxpilot.internal.BooleanSetting;
 import io.github.dbuedenbender.fxpilot.internal.EndpointProof;
 import io.github.dbuedenbender.fxpilot.internal.Json;
 import io.github.dbuedenbender.fxpilot.internal.TokenFiles;
@@ -67,8 +68,10 @@ final class EndpointClient {
     }
 
     /** {@code FXPILOT_ALLOW_UNVERIFIED=true}: also talk to endpoints of FxPilot 1.3 and older. */
-    private static boolean allowsUnverified() {
-        return Boolean.parseBoolean(System.getProperty("fxpilot.allowUnverified", env("FXPILOT_ALLOW_UNVERIFIED", "false")).trim());
+    static boolean allowsUnverified() {
+        Boolean env = BooleanSetting.parse("FXPILOT_ALLOW_UNVERIFIED", System.getenv("FXPILOT_ALLOW_UNVERIFIED"));
+        Boolean property = BooleanSetting.parse("fxpilot.allowUnverified", System.getProperty("fxpilot.allowUnverified"));
+        return Boolean.TRUE.equals(property != null ? property : env);
     }
 
     /**

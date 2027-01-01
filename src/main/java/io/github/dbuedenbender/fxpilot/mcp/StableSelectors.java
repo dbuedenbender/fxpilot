@@ -20,11 +20,13 @@ import io.github.dbuedenbender.fxpilot.internal.Json;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
  * Replaces {@code uid=} selectors in recorded steps. A uid is only valid in the JVM that issued it, so a plan
- * with one fails in the next run of the application.
+ * with one fails in the next run of the application. The same goes for a {@code label=} selector whose field was only
+ * inferred from the layout: the next version of the form may put another field next to the label.
  */
 final class StableSelectors {
 
@@ -56,6 +58,63 @@ final class StableSelectors {
         return found;
     }
 
+    static boolean isLabel(Object selector) {
+        return selector instanceof String
+                && (((String) selector).trim().startsWith("label=") || ((String) selector).trim().startsWith("label*="));
+    }
+
+    /** The label= selectors of a call, each as the parameters of a /node request. */
+    static List<Map<String, Object>> labels(Map<String, Object> args) {
+        List<Map<String, Object>> found = new ArrayList<>();
+        for (String name : SELECTOR_ARGS.keySet()) {
+            if (isLabel(args.get(name))) {
+                found.add(lookup(args, name));
+            }
+        }
+        if (args.get("args") instanceof Map) {
+            found.addAll(labels(Results.asMap(args.get("args"))));
+        }
+        return found;
+    }
+
+    private static Map<String, Object> lookup(Map<String, Object> args, String name) {
+        Map<String, Object> lookup = new LinkedHashMap<>();
+        lookup.put("selector", args.get(name));
+        for (String narrowing : SELECTOR_ARGS.get(name)) {
+            if (args.get(narrowing) != null) {
+                lookup.put(narrowing.toLowerCase(Locale.ROOT).endsWith("nth") ? "nth" : "within",
+                        String.valueOf(args.get(narrowing)));
+            }
+        }
+        return lookup;
+    }
+
+    /** The key under which the replacement of a label= selector is kept: it depends on within and nth. */
+    static String key(Map<String, Object> lookup) {
+        return Json.write(lookup);
+    }
+
+    /**
+     * What a recording should store for a label= selector: the selector itself when a label is linked with
+     * setLabelFor(), another selector when the field was inferred, "" when there is none, and null when the node
+     * does not exist (yet).
+     */
+    static String resolveLabel(Map<String, Object> lookup, String base) throws InterruptedException {
+        Map<String, Object> node;
+        try {
+            node = Results.asMap(Json.parse(EndpointClient.get("/node", lookup, base)));
+        } catch (InterruptedException e) {
+            throw e;
+        } catch (Exception e) {
+            return null;
+        }
+        if (!Boolean.TRUE.equals(node.get("labelInferred"))) {
+            return Results.str(lookup.get("selector"));
+        }
+        String stable = resolve("uid=" + node.get("uid"), base);
+        return stable == null ? "" : stable;
+    }
+
     /**
      * A copy of the arguments with the known replacements. A uid names exactly one node and its replacement is
      * unique (or indexed) in the whole application, so within and nth of the same selector are dropped.
@@ -65,8 +124,9 @@ final class StableSelectors {
         List<String> superfluous = new ArrayList<>();
         for (Map.Entry<String, List<String>> e : SELECTOR_ARGS.entrySet()) {
             Object value = args.get(e.getKey());
-            String replacement = isUid(value) ? stable.get(value) : null;
-            if (replacement != null) {
+            String replacement = isUid(value) ? stable.get(value)
+                    : isLabel(value) ? stable.get(key(lookup(args, e.getKey()))) : null;
+            if (replacement != null && !replacement.isEmpty() && !replacement.equals(value)) {
                 out.put(e.getKey(), replacement);
                 superfluous.addAll(e.getValue());
             }

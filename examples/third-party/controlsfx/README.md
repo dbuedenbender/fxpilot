@@ -57,7 +57,7 @@ examples\third-party\controlsfx\startControlsFX.bat -Java C:\path\to\jdk-11\bin\
 
 Without `-FxPilotJar` it uses `target\fxpilot.jar` of a source build. `-Port` and `-ReadOnly false` change port and
 mode. Each parameter can also come from an environment variable: `JAVA`, `FXPILOT_JAR`, `FXPILOT_PORT`,
-`FXPILOT_READONLY`. Elsewhere, the same call by hand:
+`FXPILOT_READONLY`. `FXPILOT_READONLY=true` wins over `-ReadOnly false`. Elsewhere, the same call by hand:
 
 ```sh
 java -javaagent:fxpilot.jar=port=8767,token=auto -Dfxpilot.readonly=true @examples/third-party/controlsfx/build/controlsfx.args
@@ -77,10 +77,10 @@ order.
 | `plans/controlsfx-toggle-switch.json` | Switches ToggleSwitch controls on and off and checks the disabled one |
 | `plans/controlsfx-checked.json` | CheckListView: checks items in the list and through the sample's own check box, reads the "Checked items" label |
 | `plans/controlsfx-list-selection.json` | ListSelectionView: moves one item, then all items to the target list and back |
-| `plans/controlsfx-textfields.json` | Clearable text and password fields (`--var password=...`), their clear buttons, "Toggle Editable" |
+| `plans/controlsfx-textfields.json` | Clearable text and password fields (`--var-env password=NAME`), their clear buttons, "Toggle Editable" |
 | `plans/controlsfx-tableview2.json` | TableView2 with the nested "Full Name" header: selects rows by content and index, switches the data off and on |
 | `plans/controlsfx-dialogs.json` | JavaFX information, confirmation and text input dialogs |
-| `plans/controlsfx-login.json` | ControlsFX login dialog with user name and password (`--var password=...`) |
+| `plans/controlsfx-login.json` | ControlsFX login dialog with user name and password (`--var-env password=NAME`) |
 | `plans/controlsfx-wizard.json` | ControlsFX linear wizard: fills the first page, pages through and finishes |
 
 `SKILL.md` collects the selectors per sample and the pitfalls for agents.

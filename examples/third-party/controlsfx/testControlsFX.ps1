@@ -80,6 +80,10 @@ if ($busy) {
 }
 
 Write-Host "Starting the ControlsFX sampler on port $Port ..."
+# The replays act on the app. The endpoint takes the strictest value of all sources, so a variable set for
+# startControlsFX.ps1 would override the property below.
+$savedReadOnly = $env:FXPILOT_READONLY
+$env:FXPILOT_READONLY = $null
 try {
     # The plans match JavaFX's English button labels (Next, Finish). Pin the locale so the replays
     # pass on a non-English system too.
@@ -88,6 +92,8 @@ try {
         "-Duser.language=en", "-Duser.country=US", "`"@$argFile`"")
 } catch {
     Exit-Script 2 "Cannot start ${Java}: $_"
+} finally {
+    $env:FXPILOT_READONLY = $savedReadOnly
 }
 
 $rc = 2

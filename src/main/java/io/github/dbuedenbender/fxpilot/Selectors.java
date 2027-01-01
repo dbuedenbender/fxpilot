@@ -96,7 +96,8 @@ final class Selectors {
      * as understood by {@link Node#lookup(String)}, a bare fx:id, {@code id=<exact fx:id>[@<n>]}
      * (literal id, so ids containing dots work), {@code text=<label>} (exact),
      * {@code text*=<part>} (substring) and {@code role=<name>} (button, textbox, checkbox, ...).
-     * {@code text=} and {@code text*=<part>} prefer visible nodes when the same text exists more than once.
+     * {@code text=} and {@code text*=<part>} prefer visible nodes when the same text exists more than once, and
+     * accept the caption without its mnemonic markup ("Delete all" for "_Delete all") when nothing has the exact text.
      */
     static Node find(String selector) {
         return find(selector, null, null);
@@ -125,6 +126,9 @@ final class Selectors {
         m.put("count", all.size());
         m.put("truncated", all.size() > nodes.size());
         m.put("matches", nodes);
+        if (!all.isEmpty() && labelInferred(selector, within)) {
+            m.put("labelInferred", true);
+        }
         return m;
     }
 
@@ -136,14 +140,7 @@ final class Selectors {
      * limits the search to the subtree of its own first match.
      */
     static List<Node> findAll(String selector, String within) {
-        List<Node> roots = new ArrayList<>();
-        if (within != null && !within.isBlank()) {
-            roots.add(find(within));
-        } else {
-            for (Window w : windows()) {
-                roots.add(w.getScene().getRoot());
-            }
-        }
+        List<Node> roots = roots(within);
         String sel = normalize(selector);
         if (sel.startsWith("uid=")) {
             return SelectorSearch.byUid(sel.substring(4), roots);
@@ -163,11 +160,18 @@ final class Selectors {
         boolean byAccessible = sel.startsWith("accessible=") || sel.startsWith("accessible*=");
         boolean accessibleContains = sel.startsWith("accessible*=");
         boolean byLabel = sel.startsWith("label=") || sel.startsWith("label*=");
-        boolean labelContains = sel.startsWith("label*=");
         boolean byRef = sel.startsWith("ref=") || sel.startsWith("path=");
         boolean contains = sel.startsWith("text*=");
         boolean byText = contains || sel.startsWith("text=");
         int valueStart = sel.indexOf('=') + 1;
+        if (byLabel) {
+            boolean part = sel.startsWith("label*=");
+            List<Node> fields = SelectorSearch.linkedByLabel(roots, sel.substring(valueStart), part);
+            if (fields.isEmpty() && !FxThread.strictSelectors()) {
+                fields = SelectorSearch.inferredByLabel(roots, sel.substring(valueStart), part);
+            }
+            return reachableFirst(SelectorSearch.preferVisible(new ArrayList<>(new LinkedHashSet<>(fields))));
+        }
         List<Node> result = new ArrayList<>();
         Set<Node> seen = Collections.newSetFromMap(new IdentityHashMap<Node, Boolean>());
         for (Node root : roots) {
@@ -178,15 +182,13 @@ final class Selectors {
                 SelectorSearch.collectById(root, exactId, found);
             } else if (byAccessible) {
                 SelectorSearch.collectByAccessible(root, sel.substring(valueStart), accessibleContains, found);
-            } else if (byLabel) {
-                SelectorSearch.collectByLabel(root, sel.substring(valueStart), labelContains, found);
             } else if (byRef) {
                 Node hit = SelectorPaths.findByPath(root, sel.substring(valueStart));
                 if (hit != null) {
                     found.add(hit);
                 }
             } else if (byText) {
-                SelectorSearch.collectByText(root, contains ? sel.substring(6) : sel.substring(5), contains, found);
+                SelectorSearch.collectByText(root, sel.substring(valueStart), contains, false, found);
             } else {
                 if (sel.equals("#") || sel.equals(".") || sel.endsWith("#") || sel.endsWith(".")) {
                     throw new FxPilotException(400, Codes.INVALID_SELECTOR, "Selector '" + selector + "' is incomplete");
@@ -214,7 +216,47 @@ final class Selectors {
                 }
             }
         }
-        return reachableFirst(byText || byAccessible || byLabel ? SelectorSearch.preferVisible(result) : result);
+        if (byText && result.isEmpty()) {
+            // only without a match of the text itself, so selectors in existing plans keep their node
+            for (Node root : roots) {
+                SelectorSearch.collectByText(root, sel.substring(valueStart), contains, true, result);
+            }
+        }
+        return reachableFirst(byText || byAccessible ? SelectorSearch.preferVisible(result) : result);
+    }
+
+    private static List<Node> roots(String within) {
+        List<Node> roots = new ArrayList<>();
+        if (within != null && !within.isBlank()) {
+            roots.add(find(within));
+        } else {
+            for (Window w : windows()) {
+                roots.add(w.getScene().getRoot());
+            }
+        }
+        return roots;
+    }
+
+    /**
+     * Whether a {@code label=} selector that has a match found it only by its place next to the label, because no
+     * label with that text is linked with {@link Label#setLabelFor(Node)}.
+     */
+    static boolean labelInferred(String selector, String within) {
+        String sel = normalize(selector);
+        if (!sel.startsWith("label=") && !sel.startsWith("label*=")) {
+            return false;
+        }
+        return SelectorSearch.linkedByLabel(roots(within), sel.substring(sel.indexOf('=') + 1),
+                sel.startsWith("label*=")).isEmpty();
+    }
+
+    /** The first match as {@link NodeInfo#info} describes it, marked when its label was only inferred. */
+    static Map<String, Object> node(String selector, String within, String nth) {
+        Map<String, Object> m = new LinkedHashMap<>(NodeInfo.info(find(selector, within, nth)));
+        if (labelInferred(selector, within)) {
+            m.put("labelInferred", true);
+        }
+        return m;
     }
 
     /**

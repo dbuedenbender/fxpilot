@@ -88,12 +88,11 @@ public final class FxPilotServer {
     final AtomicLong requests = new AtomicLong();
     private volatile String lastErrorCode;
 
-    private FxPilotServer(int port, String token) throws IOException {
+    private FxPilotServer(int port, String token, boolean readOnly) throws IOException {
         String mode = token == null || token.trim().isEmpty() ? TokenFile.AUTO : token.trim();
         this.tokenFile = TokenFile.AUTO.equalsIgnoreCase(mode);
         this.token = tokenFile ? TokenFile.generate() : NO_TOKEN.equalsIgnoreCase(mode) ? null : mode;
-        String ro = config("fxpilot.readonly", "FXPILOT_READONLY");
-        this.readOnly = ro != null && Boolean.parseBoolean(ro.trim());
+        this.readOnly = readOnly;
         this.audit = new AuditLog(config("fxpilot.auditFile", "FXPILOT_AUDIT_FILE"));
         this.server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
         // bounded: UI work is serialized on the FX thread anyway, and a client must not create threads without limit
@@ -219,10 +218,12 @@ public final class FxPilotServer {
             return;
         }
         try {
-            instance = new FxPilotServer(port, token);
+            // before the constructor binds the port: a lock that cannot take effect must keep the endpoint from
+            // starting, and an invalid setting must not be retried like a busy port
+            EndpointSwitches switches = EndpointSwitches.read();
             DenyList.setDenyPatterns(parsePatterns(config("fxpilot.deny", "FXPILOT_DENY")));
-            String dangerous = config("fxpilot.dangerous", "FXPILOT_DANGEROUS");
-            Policy.setDangerousAllowed(dangerous == null || dangerous.isBlank() || Boolean.parseBoolean(dangerous.trim()));
+            instance = new FxPilotServer(port, token, switches.readOnly);
+            Policy.setDangerousAllowed(switches.dangerous);
             // HttpServer.create has bound the port already; the token file is written before start(), so no
             // request is answered while a client can still find no (or the previous run's) token file
             int bound = instance.server.getAddress().getPort();
@@ -237,6 +238,7 @@ public final class FxPilotServer {
             }
             instance.startAsDaemon();
             instance.warnIfOpen();
+            System.err.println("[fxpilot] " + switches);
             System.err.println("[fxpilot] listening on http://127.0.0.1:" + bound);
         } catch (BindException e) {
             throw e;
@@ -365,6 +367,8 @@ public final class FxPilotServer {
         m.put("requests", requests.get());
         m.put("readonly", readOnly);
         m.put("dangerous", Policy.dangerousAllowed());
+        m.put("strictSelectors", FxThread.strictSelectors());
+        m.put("denyPatterns", DenyList.size());
         m.put("token", token != null && !token.isEmpty());
         m.put("audit", audit.enabled());
         m.put("actionTimeoutMs", FxThread.actionTimeoutMs());
@@ -383,6 +387,10 @@ public final class FxPilotServer {
         List<Map<String, Object>> dialogs = Dialogs.modalDialogs(Set.of());
         if (!dialogs.isEmpty()) {
             m.put("dialogs", dialogs);
+        }
+        List<Map<String, Object>> failures = PendingActions.INSTANCE.failures();
+        if (!failures.isEmpty()) {
+            m.put("failedActions", failures);
         }
         String n = notes != null ? notes : System.getProperty("fxpilot.notes");
         if (n != null && !n.isBlank()) {

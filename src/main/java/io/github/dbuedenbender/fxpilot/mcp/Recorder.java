@@ -60,6 +60,10 @@ final class Recorder {
         SESSION.beforeCall(args, base);
     }
 
+    static void afterCall(Map<String, Object> args, String base) throws InterruptedException {
+        SESSION.afterCall(args, base);
+    }
+
     static void recordStep(String tool, Map<String, Object> args, Map<String, Object> result) {
         SESSION.recordStep(tool, args, result);
     }

@@ -33,8 +33,8 @@ final class ToolHandlers {
 
     /** Endpoint operations that only read and therefore use GET (also allowed in read-only mode). */
     static final Set<String> EXEC_READ_OPS = Set.of(
-            "canvasPixel", "chart", "clipboardGet", "idle", "mediaStatus", "propertyGet", "tableCell", "tableRows",
-            "tooltip", "webHtml", "webQuery");
+            "actionStatus", "canvasPixel", "chart", "clipboardGet", "idle", "mediaStatus", "propertyGet", "tableCell",
+            "tableRows", "tooltip", "webHtml", "webQuery");
 
     private ToolHandlers() {
     }
